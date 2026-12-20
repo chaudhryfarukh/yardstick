@@ -15,6 +15,7 @@
   --h5: #338ced; --h6: #2370cd; --h7: #1757ac; --h8: #0e3d7e;
   --t0: #0b0b0b; --t1: #0b0b0b; --t2: #0b0b0b; --t3: #0b0b0b; --t4: #0b0b0b;
   --t5: #0b0b0b; --t6: #ffffff; --t7: #ffffff; --t8: #ffffff;
+  --del-bg: #fde3e3; --del-ink: #8c1c1d; --ins-bg: #daf4de; --ins-ink: #0a5a16;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -28,6 +29,8 @@
     --h5: #6aabf1; --h6: #84b9f3; --h7: #9dc8f7; --h8: #cce3fd;
     --t0: #ffffff; --t1: #ffffff; --t2: #ffffff; --t3: #0b0b0b; --t4: #0b0b0b;
     --t5: #0b0b0b; --t6: #0b0b0b; --t7: #0b0b0b; --t8: #0b0b0b;
+    --del-bg: rgba(220, 60, 61, 0.28); --del-ink: #ffc2c2;
+    --ins-bg: rgba(10, 172, 35, 0.26); --ins-ink: #b5efbc;
   }
 }
 * { box-sizing: border-box; }
@@ -97,6 +100,11 @@ summary { cursor: pointer; }
 pre { white-space: pre-wrap; word-break: break-word; background: var(--page); border: 1px solid var(--grid);
   border-radius: 6px; padding: 10px 12px; margin: 8px 0 0; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
+.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 720px) { .diff { grid-template-columns: 1fr; } }
+.diff .side { margin: 10px 0 0; color: var(--ink-2); font-size: 12px; }
+del { background: var(--del-bg); color: var(--del-ink); text-decoration: line-through; border-radius: 3px; }
+ins { background: var(--ins-bg); color: var(--ins-ink); text-decoration: none; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -107,8 +115,8 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
   <p class="meta">
     16 cases &times; 3 repeats
     &middot; 3 models
-    &middot; started 2026-12-20 13:31 UTC &middot; 31.3s wall time
-    &middot; suite <code>fc4f87c25d117fda</code>
+    &middot; started 2026-12-20 15:12 UTC &middot; 31.2s wall time
+    &middot; suite <code>e2fce87435497ea5</code>
   </p>
   <div class="notice" role="note">
     <span class="icon" aria-hidden="true">!</span>
@@ -130,7 +138,7 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
       <tr>
         <td><strong>sonnet</strong></td>
         <td><code>fake:claude-sonnet-5-5</code></td>
-        <td class="num">0.851 <span class="ci">[0.809, 0.884]</span></td>
+        <td class="num">0.860 <span class="ci">[0.813, 0.906]</span></td>
         <td class="num">81% <span class="ci">[57, 93]</span></td>
         <td class="num">4 / 16</td>
         <td class="num">0</td>
@@ -140,7 +148,7 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
       <tr>
         <td><strong>haiku</strong></td>
         <td><code>fake:claude-haiku-5-5</code></td>
-        <td class="num">0.703 <span class="ci">[0.664, 0.743]</span></td>
+        <td class="num">0.698 <span class="ci">[0.651, 0.746]</span></td>
         <td class="num">12% <span class="ci">[3, 36]</span></td>
         <td class="num">8 / 16</td>
         <td class="num">0</td>
@@ -150,7 +158,7 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
       <tr>
         <td><strong>qwen-local</strong></td>
         <td><code>fake:qwen3:8b</code></td>
-        <td class="num">0.832 <span class="ci">[0.799, 0.863]</span></td>
+        <td class="num">0.828 <span class="ci">[0.790, 0.867]</span></td>
         <td class="num">75% <span class="ci">[51, 90]</span></td>
         <td class="num">7 / 16</td>
         <td class="num">0</td>
@@ -160,64 +168,64 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
     </tbody>
   </table>
   <p class="note">Score is the weighted mean of scorer values for each case, averaged over repeats;
-  its interval is a percentile bootstrap over cases (repeats are not independent cases, so they are
-  never resampled as if they were). A case passes when most of its repeats pass every applicable
+  its interval (Student t) is computed over cases, because repeats are not independent cases.
+  A case passes when most of its repeats pass every applicable
   scorer; the pass-rate interval is a Wilson score interval. Errored samples are excluded and counted.</p>
 </section>
 
 <section class="card">
   <h2>Mean score</h2>
-  <svg class="chart" viewBox="0 0 980 130" width="980" height="130" role="img" aria-label="Mean score per model with 95% confidence intervals"><line class="grid" x1="210.0" x2="210.0" y1="10" y2="100"/><text class="tick" x="210.0" y="118" text-anchor="middle">0</text><line class="grid" x1="318.0" x2="318.0" y1="10" y2="100"/><text class="tick" x="318.0" y="118" text-anchor="middle">0.2</text><line class="grid" x1="426.0" x2="426.0" y1="10" y2="100"/><text class="tick" x="426.0" y="118" text-anchor="middle">0.4</text><line class="grid" x1="534.0" x2="534.0" y1="10" y2="100"/><text class="tick" x="534.0" y="118" text-anchor="middle">0.6</text><line class="grid" x1="642.0" x2="642.0" y1="10" y2="100"/><text class="tick" x="642.0" y="118" text-anchor="middle">0.8</text><line class="grid" x1="750.0" x2="750.0" y1="10" y2="100"/><text class="tick" x="750.0" y="118" text-anchor="middle">1</text><line class="axis" x1="210" x2="750" y1="100" y2="100"/><g class="row"><title>sonnet: mean score 0.851, 95% CI 0.809 to 0.884, 16 cases</title><rect class="hit" x="0" y="10.0" width="980" height="30"/><text class="label" x="196" y="25.0" text-anchor="end" dominant-baseline="middle">sonnet</text><text class="value" x="764" y="25.0" dominant-baseline="middle">0.851 [0.81, 0.88]</text><line class="whisker series" x1="647.1" x2="687.6" y1="25.0" y2="25.0"/><circle class="dot series" cx="669.6" cy="25.0" r="5"/></g><g class="row"><title>haiku: mean score 0.703, 95% CI 0.664 to 0.743, 16 cases</title><rect class="hit" x="0" y="40.0" width="980" height="30"/><text class="label" x="196" y="55.0" text-anchor="end" dominant-baseline="middle">haiku</text><text class="value" x="764" y="55.0" dominant-baseline="middle">0.703 [0.66, 0.74]</text><line class="whisker series" x1="568.3" x2="611.1" y1="55.0" y2="55.0"/><circle class="dot series" cx="589.7" cy="55.0" r="5"/></g><g class="row"><title>qwen-local: mean score 0.832, 95% CI 0.799 to 0.863, 16 cases</title><rect class="hit" x="0" y="70.0" width="980" height="30"/><text class="label" x="196" y="85.0" text-anchor="end" dominant-baseline="middle">qwen-local</text><text class="value" x="764" y="85.0" dominant-baseline="middle">0.832 [0.80, 0.86]</text><line class="whisker series" x1="641.4" x2="675.8" y1="85.0" y2="85.0"/><circle class="dot series" cx="659.4" cy="85.0" r="5"/></g></svg>
+  <svg class="chart" viewBox="0 0 980 130" width="980" height="130" role="img" aria-label="Mean score per model with 95% confidence intervals"><line class="grid" x1="210.0" x2="210.0" y1="10" y2="100"/><text class="tick" x="210.0" y="118" text-anchor="middle">0</text><line class="grid" x1="318.0" x2="318.0" y1="10" y2="100"/><text class="tick" x="318.0" y="118" text-anchor="middle">0.2</text><line class="grid" x1="426.0" x2="426.0" y1="10" y2="100"/><text class="tick" x="426.0" y="118" text-anchor="middle">0.4</text><line class="grid" x1="534.0" x2="534.0" y1="10" y2="100"/><text class="tick" x="534.0" y="118" text-anchor="middle">0.6</text><line class="grid" x1="642.0" x2="642.0" y1="10" y2="100"/><text class="tick" x="642.0" y="118" text-anchor="middle">0.8</text><line class="grid" x1="750.0" x2="750.0" y1="10" y2="100"/><text class="tick" x="750.0" y="118" text-anchor="middle">1</text><line class="axis" x1="210" x2="750" y1="100" y2="100"/><g class="row"><title>sonnet: mean score 0.860, 95% CI 0.813 to 0.906, 16 cases</title><rect class="hit" x="0" y="10.0" width="980" height="30"/><text class="label" x="196" y="25.0" text-anchor="end" dominant-baseline="middle">sonnet</text><text class="value" x="764" y="25.0" dominant-baseline="middle">0.860 [0.81, 0.91]</text><line class="whisker series" x1="649.3" x2="699.1" y1="25.0" y2="25.0"/><circle class="dot series" cx="674.2" cy="25.0" r="5"/></g><g class="row"><title>haiku: mean score 0.698, 95% CI 0.651 to 0.746, 16 cases</title><rect class="hit" x="0" y="40.0" width="980" height="30"/><text class="label" x="196" y="55.0" text-anchor="end" dominant-baseline="middle">haiku</text><text class="value" x="764" y="55.0" dominant-baseline="middle">0.698 [0.65, 0.75]</text><line class="whisker series" x1="561.6" x2="612.7" y1="55.0" y2="55.0"/><circle class="dot series" cx="587.1" cy="55.0" r="5"/></g><g class="row"><title>qwen-local: mean score 0.828, 95% CI 0.790 to 0.867, 16 cases</title><rect class="hit" x="0" y="70.0" width="980" height="30"/><text class="label" x="196" y="85.0" text-anchor="end" dominant-baseline="middle">qwen-local</text><text class="value" x="764" y="85.0" dominant-baseline="middle">0.828 [0.79, 0.87]</text><line class="whisker series" x1="636.3" x2="678.0" y1="85.0" y2="85.0"/><circle class="dot series" cx="657.2" cy="85.0" r="5"/></g></svg>
   <h3>Pass rate</h3>
   <svg class="chart" viewBox="0 0 980 130" width="980" height="130" role="img" aria-label="Pass rate per model with 95% confidence intervals"><line class="grid" x1="210.0" x2="210.0" y1="10" y2="100"/><text class="tick" x="210.0" y="118" text-anchor="middle">0%</text><line class="grid" x1="318.0" x2="318.0" y1="10" y2="100"/><text class="tick" x="318.0" y="118" text-anchor="middle">20%</text><line class="grid" x1="426.0" x2="426.0" y1="10" y2="100"/><text class="tick" x="426.0" y="118" text-anchor="middle">40%</text><line class="grid" x1="534.0" x2="534.0" y1="10" y2="100"/><text class="tick" x="534.0" y="118" text-anchor="middle">60%</text><line class="grid" x1="642.0" x2="642.0" y1="10" y2="100"/><text class="tick" x="642.0" y="118" text-anchor="middle">80%</text><line class="grid" x1="750.0" x2="750.0" y1="10" y2="100"/><text class="tick" x="750.0" y="118" text-anchor="middle">100%</text><line class="axis" x1="210" x2="750" y1="100" y2="100"/><g class="row"><title>sonnet: 81% of 16 cases pass, 95% CI 57% to 93%</title><rect class="hit" x="0" y="10.0" width="980" height="30"/><text class="label" x="196" y="25.0" text-anchor="end" dominant-baseline="middle">sonnet</text><text class="value" x="764" y="25.0" dominant-baseline="middle">81% [57%, 93%]</text><line class="whisker series" x1="517.8" x2="714.4" y1="25.0" y2="25.0"/><circle class="dot series" cx="648.8" cy="25.0" r="5"/></g><g class="row"><title>haiku: 12% of 16 cases pass, 95% CI 3% to 36%</title><rect class="hit" x="0" y="40.0" width="980" height="30"/><text class="label" x="196" y="55.0" text-anchor="end" dominant-baseline="middle">haiku</text><text class="value" x="764" y="55.0" dominant-baseline="middle">12% [3%, 36%]</text><line class="whisker series" x1="228.9" x2="404.5" y1="55.0" y2="55.0"/><circle class="dot series" cx="277.5" cy="55.0" r="5"/></g><g class="row"><title>qwen-local: 75% of 16 cases pass, 95% CI 51% to 90%</title><rect class="hit" x="0" y="70.0" width="980" height="30"/><text class="label" x="196" y="85.0" text-anchor="end" dominant-baseline="middle">qwen-local</text><text class="value" x="764" y="85.0" dominant-baseline="middle">75% [51%, 90%]</text><line class="whisker series" x1="482.7" x2="695.0" y1="85.0" y2="85.0"/><circle class="dot series" cx="615.0" cy="85.0" r="5"/></g></svg>
 </section>
 
 <section class="card">
   <h2>Change from baseline <span class="ci">vs translation-v1.json</span></h2>
-<svg class="chart" viewBox="0 0 980 220" width="980" height="220" role="img" aria-label="Change from baseline with 95% confidence intervals"><line class="grid" x1="229.6" x2="229.6" y1="10" y2="190"/><text class="tick" x="229.6" y="208" text-anchor="middle">-1</text><line class="grid" x1="354.8" x2="354.8" y1="10" y2="190"/><text class="tick" x="354.8" y="208" text-anchor="middle">-0.5</text><line class="grid" x1="480.0" x2="480.0" y1="10" y2="190"/><text class="tick" x="480.0" y="208" text-anchor="middle">0</text><line class="grid" x1="605.2" x2="605.2" y1="10" y2="190"/><text class="tick" x="605.2" y="208" text-anchor="middle">+0.5</text><line class="grid" x1="730.4" x2="730.4" y1="10" y2="190"/><text class="tick" x="730.4" y="208" text-anchor="middle">+1</text><line class="axis" x1="210" x2="750" y1="190" y2="190"/><line class="reference" x1="480.0" x2="480.0" y1="6" y2="190"/><g class="row"><title>sonnet score: change -0.020, 95% CI -0.045 to +0.000, Holm-adjusted p 0.5311, 16 paired cases</title><rect class="hit" x="0" y="10.0" width="980" height="30"/><text class="label" x="196" y="25.0" text-anchor="end" dominant-baseline="middle">sonnet / score</text><text class="value" x="764" y="25.0" dominant-baseline="middle">-0.020  p=0.531  n.s.</text><line class="whisker series" x1="468.8" x2="480.0" y1="25.0" y2="25.0"/><circle class="dot series" cx="475.0" cy="25.0" r="5"/></g><g class="row"><title>sonnet pass_rate: change -0.188, 95% CI -0.375 to +0.000, Holm-adjusted p 0.6989, 16 paired cases</title><rect class="hit" x="0" y="40.0" width="980" height="30"/><text class="label" x="196" y="55.0" text-anchor="end" dominant-baseline="middle">sonnet / pass rate</text><text class="value" x="764" y="55.0" dominant-baseline="middle">-0.188  p=0.699  n.s.</text><line class="whisker series" x1="386.1" x2="480.0" y1="55.0" y2="55.0"/><circle class="dot series" cx="433.0" cy="55.0" r="5"/></g><g class="row"><title>haiku score: change -0.144, 95% CI -0.193 to -0.099, Holm-adjusted p 0.0012, 16 paired cases</title><rect class="hit" x="0" y="70.0" width="980" height="30"/><text class="label" x="196" y="85.0" text-anchor="end" dominant-baseline="middle">haiku / score</text><text class="value" x="764" y="85.0" dominant-baseline="middle">-0.144  p=0.001  regression</text><line class="whisker bad" x1="431.7" x2="455.3" y1="85.0" y2="85.0"/><circle class="dot bad" cx="443.8" cy="85.0" r="5"/></g><g class="row"><title>haiku pass_rate: change -0.750, 95% CI -0.938 to -0.500, Holm-adjusted p 0.0024, 16 paired cases</title><rect class="hit" x="0" y="100.0" width="980" height="30"/><text class="label" x="196" y="115.0" text-anchor="end" dominant-baseline="middle">haiku / pass rate</text><text class="value" x="764" y="115.0" dominant-baseline="middle">-0.750  p=0.002  regression</text><line class="whisker bad" x1="245.2" x2="354.8" y1="115.0" y2="115.0"/><circle class="dot bad" cx="292.2" cy="115.0" r="5"/></g><g class="row"><title>qwen-local score: change +0.039, 95% CI -0.018 to +0.099, Holm-adjusted p 0.6989, 16 paired cases</title><rect class="hit" x="0" y="130.0" width="980" height="30"/><text class="label" x="196" y="145.0" text-anchor="end" dominant-baseline="middle">qwen-local / score</text><text class="value" x="764" y="145.0" dominant-baseline="middle">+0.039  p=0.699  n.s.</text><line class="whisker series" x1="475.6" x2="504.8" y1="145.0" y2="145.0"/><circle class="dot series" cx="489.7" cy="145.0" r="5"/></g><g class="row"><title>qwen-local pass_rate: change +0.188, 95% CI -0.125 to +0.500, Holm-adjusted p 0.6989, 16 paired cases</title><rect class="hit" x="0" y="160.0" width="980" height="30"/><text class="label" x="196" y="175.0" text-anchor="end" dominant-baseline="middle">qwen-local / pass rate</text><text class="value" x="764" y="175.0" dominant-baseline="middle">+0.188  p=0.699  n.s.</text><line class="whisker series" x1="448.7" x2="605.2" y1="175.0" y2="175.0"/><circle class="dot series" cx="527.0" cy="175.0" r="5"/></g></svg>  <table>
+<svg class="chart" viewBox="0 0 980 220" width="980" height="220" role="img" aria-label="Change from baseline with 95% confidence intervals"><line class="grid" x1="242.4" x2="242.4" y1="10" y2="190"/><text class="tick" x="242.4" y="208" text-anchor="middle">-1</text><line class="grid" x1="361.2" x2="361.2" y1="10" y2="190"/><text class="tick" x="361.2" y="208" text-anchor="middle">-0.5</text><line class="grid" x1="480.0" x2="480.0" y1="10" y2="190"/><text class="tick" x="480.0" y="208" text-anchor="middle">0</text><line class="grid" x1="598.8" x2="598.8" y1="10" y2="190"/><text class="tick" x="598.8" y="208" text-anchor="middle">+0.5</text><line class="grid" x1="717.6" x2="717.6" y1="10" y2="190"/><text class="tick" x="717.6" y="208" text-anchor="middle">+1</text><line class="axis" x1="210" x2="750" y1="190" y2="190"/><line class="reference" x1="480.0" x2="480.0" y1="6" y2="190"/><g class="row"><title>sonnet score: change -0.022, 95% CI -0.049 to +0.005, Holm-adjusted p 0.4260, 16 paired cases</title><rect class="hit" x="0" y="10.0" width="980" height="30"/><text class="label" x="196" y="25.0" text-anchor="end" dominant-baseline="middle">sonnet / score</text><text class="value" x="764" y="25.0" dominant-baseline="middle">-0.022  p=0.426  n.s.</text><line class="whisker series" x1="468.4" x2="481.2" y1="25.0" y2="25.0"/><circle class="dot series" cx="474.8" cy="25.0" r="5"/></g><g class="row"><title>sonnet pass_rate: change -0.188, 95% CI -0.402 to +0.027, Holm-adjusted p 0.5000, 16 paired cases</title><rect class="hit" x="0" y="40.0" width="980" height="30"/><text class="label" x="196" y="55.0" text-anchor="end" dominant-baseline="middle">sonnet / pass rate</text><text class="value" x="764" y="55.0" dominant-baseline="middle">-0.188  p=0.500  n.s.</text><line class="whisker series" x1="384.4" x2="486.5" y1="55.0" y2="55.0"/><circle class="dot series" cx="435.5" cy="55.0" r="5"/></g><g class="row"><title>haiku score: change -0.136, 95% CI -0.184 to -0.087, Holm-adjusted p 0.0012, 16 paired cases</title><rect class="hit" x="0" y="70.0" width="980" height="30"/><text class="label" x="196" y="85.0" text-anchor="end" dominant-baseline="middle">haiku / score</text><text class="value" x="764" y="85.0" dominant-baseline="middle">-0.136  p=0.001  regression</text><line class="whisker bad" x1="436.3" x2="459.3" y1="85.0" y2="85.0"/><circle class="dot bad" cx="447.8" cy="85.0" r="5"/></g><g class="row"><title>haiku pass_rate: change -0.750, 95% CI -0.988 to -0.512, Holm-adjusted p 0.0024, 16 paired cases</title><rect class="hit" x="0" y="100.0" width="980" height="30"/><text class="label" x="196" y="115.0" text-anchor="end" dominant-baseline="middle">haiku / pass rate</text><text class="value" x="764" y="115.0" dominant-baseline="middle">-0.750  p=0.002  regression</text><line class="whisker bad" x1="245.2" x2="358.4" y1="115.0" y2="115.0"/><circle class="dot bad" cx="301.8" cy="115.0" r="5"/></g><g class="row"><title>qwen-local score: change +0.046, 95% CI -0.018 to +0.111, Holm-adjusted p 0.4422, 16 paired cases</title><rect class="hit" x="0" y="130.0" width="980" height="30"/><text class="label" x="196" y="145.0" text-anchor="end" dominant-baseline="middle">qwen-local / score</text><text class="value" x="764" y="145.0" dominant-baseline="middle">+0.046  p=0.442  n.s.</text><line class="whisker series" x1="475.7" x2="506.4" y1="145.0" y2="145.0"/><circle class="dot series" cx="491.0" cy="145.0" r="5"/></g><g class="row"><title>qwen-local pass_rate: change +0.188, 95% CI -0.162 to +0.537, Holm-adjusted p 0.5000, 16 paired cases</title><rect class="hit" x="0" y="160.0" width="980" height="30"/><text class="label" x="196" y="175.0" text-anchor="end" dominant-baseline="middle">qwen-local / pass rate</text><text class="value" x="764" y="175.0" dominant-baseline="middle">+0.188  p=0.500  n.s.</text><line class="whisker series" x1="441.6" x2="607.5" y1="175.0" y2="175.0"/><circle class="dot series" cx="524.5" cy="175.0" r="5"/></g></svg>  <table>
     <thead><tr><th>Model</th><th>Metric</th><th class="num">Paired cases</th><th class="num">Baseline</th>
       <th class="num">This run</th><th class="num">Change [95% CI]</th><th class="num">p (Holm)</th><th>Verdict</th></tr></thead>
     <tbody>
       <tr>
         <td>sonnet</td><td>score</td><td class="num">16</td>
-        <td class="num">0.871</td><td class="num">0.851</td>
-        <td class="num">-0.020 <span class="ci">[-0.045, +0.000]</span></td>
-        <td class="num">0.5311</td>
+        <td class="num">0.881</td><td class="num">0.860</td>
+        <td class="num">-0.022 <span class="ci">[-0.049, +0.005]</span></td>
+        <td class="num">0.4260</td>
         <td><span class="tag">not significant</span></td>
       </tr>
       <tr>
         <td>sonnet</td><td>pass rate</td><td class="num">16</td>
         <td class="num">1.000</td><td class="num">0.812</td>
-        <td class="num">-0.188 <span class="ci">[-0.375, +0.000]</span></td>
-        <td class="num">0.6989</td>
+        <td class="num">-0.188 <span class="ci">[-0.402, +0.027]</span></td>
+        <td class="num">0.5000</td>
         <td><span class="tag">not significant</span></td>
       </tr>
       <tr>
         <td>haiku</td><td>score</td><td class="num">16</td>
-        <td class="num">0.848</td><td class="num">0.703</td>
-        <td class="num">-0.144 <span class="ci">[-0.193, -0.099]</span></td>
+        <td class="num">0.834</td><td class="num">0.698</td>
+        <td class="num">-0.136 <span class="ci">[-0.184, -0.087]</span></td>
         <td class="num">0.0012</td>
         <td><span class="tag bad">regression</span></td>
       </tr>
       <tr>
         <td>haiku</td><td>pass rate</td><td class="num">16</td>
         <td class="num">0.875</td><td class="num">0.125</td>
-        <td class="num">-0.750 <span class="ci">[-0.938, -0.500]</span></td>
+        <td class="num">-0.750 <span class="ci">[-0.988, -0.512]</span></td>
         <td class="num">0.0024</td>
         <td><span class="tag bad">regression</span></td>
       </tr>
       <tr>
         <td>qwen-local</td><td>score</td><td class="num">16</td>
-        <td class="num">0.793</td><td class="num">0.832</td>
-        <td class="num">+0.039 <span class="ci">[-0.018, +0.099]</span></td>
-        <td class="num">0.6989</td>
+        <td class="num">0.782</td><td class="num">0.828</td>
+        <td class="num">+0.046 <span class="ci">[-0.018, +0.111]</span></td>
+        <td class="num">0.4422</td>
         <td><span class="tag">not significant</span></td>
       </tr>
       <tr>
         <td>qwen-local</td><td>pass rate</td><td class="num">16</td>
         <td class="num">0.562</td><td class="num">0.750</td>
-        <td class="num">+0.188 <span class="ci">[-0.125, +0.500]</span></td>
-        <td class="num">0.6989</td>
+        <td class="num">+0.188 <span class="ci">[-0.162, +0.537]</span></td>
+        <td class="num">0.5000</td>
         <td><span class="tag">not significant</span></td>
       </tr>
     </tbody>
@@ -235,149 +243,418 @@ newly failing <code>en-ar-negation</code>, <code>ar-en-notice</code>; newly pass
 </section>
 
 <section class="card">
+  <h2>Cases that flipped</h2>
+  <p class="note">Each case that stopped or started passing, newly failing first and largest drop first (at most
+  12 per model). The outputs are one repeat from each run whose own verdict matches the case's, so the
+  pair shows the flip. Words only in the baseline are struck through; words only in this run are highlighted.</p>
+    <h3>haiku</h3>
+      <details open>
+        <summary><code>ar-en-proverb</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.88 &rarr; 0.55
+          <span class="ci">(-0.33)</span>
+&middot; target_script -1.00, adequacy -0.46, chrf -0.20        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">Time is like a sword; if you don&#39;t cut it, it will cut you.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">Time is like a sword; if you don&#39;t cut it, it will cut you.<ins>
+
+Note: this is a well-known Arabic proverb (الوقت كالسيف) meaning that time must be used well.</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-refund</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.87 &rarr; 0.58
+          <span class="ci">(-0.28)</span>
+&middot; target_script -1.00, adequacy -0.29, chrf -0.11        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">سيتم إيداع المبلغ المسترد البالغ 45.90 دولارًا في حسابك خلال 5 أيام عمل.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">سيتم إيداع المبلغ المسترد البالغ 45.90 دولارًا في حسابك خلال 5 أيام عمل.<ins>
+(The amount and the number of days are kept as in the source.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-legal</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.92 &rarr; 0.71
+          <span class="ci">(-0.20, flaky)</span>
+&middot; target_script -0.67, adequacy -0.33, chrf -0.22        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">تخضع هذه الاتفاقية لقوانين دولة قطر.</pre></div>
+          <div><p class="side">This run, repeat 1</p><pre dir="auto">تخضع هذه الاتفاقية لقوانين دولة قطر.<ins>
+
+Note: &#39;shall be governed by&#39; is rendered with the standard Arabic legal formula.</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-acceptance</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.89 &rarr; 0.70
+          <span class="ci">(-0.19, flaky)</span>
+&middot; target_script -0.67, adequacy -0.33, chrf -0.13        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">يسرنا إبلاغكم بأنه تم قبول طلبكم.</pre></div>
+          <div><p class="side">This run, repeat 1</p><pre dir="auto">يسرنا إبلاغكم بأنه تم قبول طلبكم.<ins>
+
+(Note: formal register kept, as in the source.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-weather</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.91 &rarr; 0.78
+          <span class="ci">(-0.13)</span>
+&middot; adequacy -0.33, chrf -0.12        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">Heavy rainfall is expected over Riyadh on Thursday evening.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">Heavy rainfall is expected over Riyadh on Thursday evening.<ins>
+
+(Note: day and place names kept as in the source.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-gulf</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.90 &rarr; 0.77
+          <span class="ci">(-0.13, flaky)</span>
+&middot; target_script -0.67, adequacy -0.17, chrf -0.11        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">What do you think about going to the new restaurant tomorrow?</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">What do you think about going to the new restaurant tomorrow?<ins>
+
+(Note: &#39;وش رايك&#39; is Gulf dialect for &#39;what do you think&#39;.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-idiom</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.77 &rarr; 0.65
+          <span class="ci">(-0.12, flaky)</span>
+&middot; target_script -0.67, chrf -0.16, adequacy -0.12        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">لا تضع كل بيضك في سلة واحدة.</pre></div>
+          <div><p class="side">This run, repeat 1</p><pre dir="auto">لا تضع كل بيضك في سلة واحدة.<ins>
+
+Note: this is an English idiom; the Arabic keeps the same image.</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-percentage</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.86 &rarr; 0.74
+          <span class="ci">(-0.12, flaky)</span>
+&middot; adequacy -0.25, vs_reference -0.17, chrf -0.07        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">Wheat prices increased by 3% during the past week.</pre></div>
+          <div><p class="side">This run, repeat 1</p><pre dir="auto">Wheat prices increased by 3% during the past week.<ins>
+
+(Note: the percentage is kept as in the source.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-announcement</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.89 &rarr; 0.77
+          <span class="ci">(-0.12, flaky)</span>
+&middot; adequacy -0.33, chrf -0.07        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">We are happy to announce the opening of our new branch in Dubai.</pre></div>
+          <div><p class="side">This run, repeat 1</p><pre dir="auto">We are happy to announce the opening of our new branch in Dubai.<ins>
+(Tone: formal announcement.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-technical</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.78 &rarr; 0.67
+          <span class="ci">(-0.11, flaky)</span>
+&middot; target_script -1.00, chrf -0.08, adequacy +0.04        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">أعد تشغيل الخادم بعد تحديث ملف التكوين.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">أعد تشغيل الخادم بعد تحديث ملف التكوين<ins> (configuration file)</ins>.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-meeting-date</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.79 &rarr; 0.71
+          <span class="ci">(-0.09, flaky)</span>
+&middot; target_script -0.67, adequacy -0.08, chrf -0.02        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">تم نقل الاجتماع إلى 14 مارس 2027 الساعة 10:30.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">تم نقل<ins> موعد</ins> الاجتماع إلى 14 مارس 2027 الساعة 10:30.<ins>
+(The date and time are kept exactly as in the source.)</ins></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-egyptian</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.74 &rarr; 0.69
+          <span class="ci">(-0.05, flaky)</span>
+&middot; target_script -0.33, chrf +0.03        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 1</p><pre dir="auto">I can&#39;t come today, I have a lot of work.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">I can&#39;t come today, I have a lot of work.</pre></div>
+        </div>
+      </details>
+    <h3>sonnet</h3>
+      <details open>
+        <summary><code>en-ar-acceptance</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.79 &rarr; 0.63
+          <span class="ci">(-0.16, flaky)</span>
+&middot; adequacy -0.29, chrf -0.20, vs_reference -0.17        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto"><del>يسرّنا</del> <del>إبلاغكم</del> <del>بأنه قد تمّ قبول</del> طلبكم.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto"><ins>يسعدنا</ins> <ins>إعلامكم</ins> <ins>بقبول</ins> طلبكم.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-gulf</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.81 &rarr; 0.72
+          <span class="ci">(-0.09, flaky)</span>
+&middot; adequacy -0.21, chrf -0.13        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto"><del>What do you think</del> about <del>going</del> to the new restaurant tomorrow?</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto"><ins>How</ins> about <ins>we go</ins> to the new restaurant tomorrow?</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-refund</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.83 &rarr; 0.76
+          <span class="ci">(-0.06, flaky)</span>
+&middot; vs_reference -0.17, adequacy -0.08, chrf -0.05        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 1</p><pre dir="auto">سيصل <del>المبلغ</del> <del>المسترد</del> <del>البالغ 45.90</del> دولارًا إلى حسابك خلال <del>5</del> أيام عمل.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">سيصل <ins>مبلغ</ins> <ins>الاسترداد</ins> <ins>(٤٥٫٩٠</ins> دولارًا<ins>)</ins> إلى حسابك خلال <ins>٥</ins> أيام عمل.</pre></div>
+        </div>
+      </details>
+    <h3>qwen-local</h3>
+      <details open>
+        <summary><code>en-ar-negation</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.88 &rarr; 0.75
+          <span class="ci">(-0.13, flaky)</span>
+&middot; vs_reference -0.83, adequacy +0.04        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto"><del>لم يتم</del> تسليم الطرد لأن العنوان كان ناقصًا.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto"><ins>تم</ins> تسليم الطرد لأن العنوان كان ناقصًا.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-notice</code>
+          <span class="tag bad">newly failing</span>
+          &middot; score 0.76 &rarr; 0.66
+          <span class="ci">(-0.10, flaky)</span>
+&middot; key_terms -0.33, adequacy -0.17, chrf -0.10        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">Please <del>do not</del> leave <del>baggage</del> <del>unattended</del> at any time.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">Please <ins>don&#39;t</ins> leave <ins>the</ins> <ins>luggage without watching</ins> at any time.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-place-names</code>
+          <span class="tag good">newly passing</span>
+          &middot; score 0.86 &rarr; 0.92
+          <span class="ci">(+0.06, flaky)</span>
+&middot; key_terms +0.22, chrf +0.06, adequacy +0.04        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">A delegation from Cairo University arrived in <del>Oman</del> on Sunday.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">A delegation from Cairo University arrived in <ins>Amman</ins> on Sunday.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-percentage</code>
+          <span class="tag good">newly passing</span>
+          &middot; score 0.71 &rarr; 0.90
+          <span class="ci">(+0.19, flaky)</span>
+&middot; key_terms +0.33, vs_reference +0.33, chrf +0.22        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">Wheat prices rose by <del>30</del>% <del>last</del> week.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">Wheat prices rose by <ins>3</ins>% <ins>over the past</ins> week.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-meeting-date</code>
+          <span class="tag good">newly passing</span>
+          &middot; score 0.70 &rarr; 0.89
+          <span class="ci">(+0.19, flaky)</span>
+&middot; vs_reference +0.33, key_terms +0.22, adequacy +0.21        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">تم نقل الاجتماع إلى 14 <del>مايو</del> 2027<del> في</del> الساعة 10:30.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">تم نقل<ins> موعد</ins> الاجتماع إلى 14 <ins>مارس</ins> 2027 الساعة 10:30.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>en-ar-technical</code>
+          <span class="tag good">newly passing</span>
+          &middot; score 0.70 &rarr; 0.92
+          <span class="ci">(+0.22, flaky)</span>
+&middot; target_script +0.67, key_terms +0.33, chrf +0.31        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto">أعد تشغيل <del>السيرفر</del> بعد تحديث ملف <del>الconfiguration</del>.</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto">أعد تشغيل <ins>الخادم</ins> بعد تحديث ملف <ins>الإعدادات</ins>.</pre></div>
+        </div>
+      </details>
+      <details>
+        <summary><code>ar-en-gulf</code>
+          <span class="tag good">newly passing</span>
+          &middot; score 0.61 &rarr; 0.89
+          <span class="ci">(+0.28)</span>
+&middot; vs_reference +0.83, adequacy +0.29, chrf +0.29        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat 0</p><pre dir="auto"><del>Wesh</del> <del>your</del> <del>opinion</del> <del>we</del> <del>go</del> the new restaurant tomorrow?</pre></div>
+          <div><p class="side">This run, repeat 0</p><pre dir="auto"><ins>What</ins> <ins>do</ins> <ins>you</ins> <ins>think</ins> <ins>about going to</ins> the new restaurant tomorrow?</pre></div>
+        </div>
+      </details>
+</section>
+
+<section class="card">
   <h2>Per-case results</h2>
   <table class="heat">
     <thead><tr><th>Case</th><th style="text-align:center">sonnet</th><th style="text-align:center">haiku</th><th style="text-align:center">qwen-local</th></tr></thead>
     <tbody>
       <tr>
         <td><code>en-ar-acceptance</code> <span class="ci">en-ar, formal</span></td>
-            <td class="cell h5 fail" title="en-ar-acceptance on sonnet: mean score 0.633, 1 of 3 repeats passed, flaky">
+            <td class="cell h5 fail" title="en-ar-acceptance on sonnet: mean score 0.628, 1 of 3 repeats passed, flaky">
               0.63<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h6 fail" title="en-ar-acceptance on haiku: mean score 0.700, 1 of 3 repeats passed, flaky">
+            <td class="cell h6 fail" title="en-ar-acceptance on haiku: mean score 0.703, 1 of 3 repeats passed, flaky">
               0.70<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h6 fail" title="en-ar-acceptance on qwen-local: mean score 0.783, 0 of 3 repeats passed">
-              0.78<small>0/3 pass · fail</small>
+            <td class="cell h6 fail" title="en-ar-acceptance on qwen-local: mean score 0.747, 0 of 3 repeats passed">
+              0.75<small>0/3 pass · fail</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-meeting-date</code> <span class="ci">en-ar, dates</span></td>
-            <td class="cell h7" title="en-ar-meeting-date on sonnet: mean score 0.883, 3 of 3 repeats passed">
-              0.88<small>3/3 pass</small>
-            </td>
-            <td class="cell h6 fail" title="en-ar-meeting-date on haiku: mean score 0.700, 1 of 3 repeats passed, flaky">
-              0.70<small>1/3 pass · flaky · fail</small>
-            </td>
-            <td class="cell h7" title="en-ar-meeting-date on qwen-local: mean score 0.900, 3 of 3 repeats passed">
+            <td class="cell h7" title="en-ar-meeting-date on sonnet: mean score 0.903, 3 of 3 repeats passed">
               0.90<small>3/3 pass</small>
+            </td>
+            <td class="cell h6 fail" title="en-ar-meeting-date on haiku: mean score 0.708, 1 of 3 repeats passed, flaky">
+              0.71<small>1/3 pass · flaky · fail</small>
+            </td>
+            <td class="cell h7" title="en-ar-meeting-date on qwen-local: mean score 0.892, 3 of 3 repeats passed">
+              0.89<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-idiom</code> <span class="ci">en-ar, idiom</span></td>
-            <td class="cell h7" title="en-ar-idiom on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="en-ar-idiom on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h5 fail" title="en-ar-idiom on haiku: mean score 0.667, 1 of 3 repeats passed, flaky">
-              0.67<small>1/3 pass · flaky · fail</small>
+            <td class="cell h5 fail" title="en-ar-idiom on haiku: mean score 0.646, 1 of 3 repeats passed, flaky">
+              0.65<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h7" title="en-ar-idiom on qwen-local: mean score 0.833, 3 of 3 repeats passed">
-              0.83<small>3/3 pass</small>
+            <td class="cell h6" title="en-ar-idiom on qwen-local: mean score 0.806, 3 of 3 repeats passed">
+              0.81<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-technical</code> <span class="ci">en-ar, technical</span></td>
-            <td class="cell h7" title="en-ar-technical on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="en-ar-technical on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h5 fail" title="en-ar-technical on haiku: mean score 0.667, 0 of 3 repeats passed">
+            <td class="cell h5 fail" title="en-ar-technical on haiku: mean score 0.671, 0 of 3 repeats passed">
               0.67<small>0/3 pass · fail</small>
             </td>
-            <td class="cell h7" title="en-ar-technical on qwen-local: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="en-ar-technical on qwen-local: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-negation</code> <span class="ci">en-ar, negation</span></td>
-            <td class="cell h7" title="en-ar-negation on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="en-ar-negation on sonnet: mean score 0.875, 3 of 3 repeats passed">
+              0.87<small>3/3 pass</small>
             </td>
-            <td class="cell h5 fail" title="en-ar-negation on haiku: mean score 0.600, 0 of 3 repeats passed">
-              0.60<small>0/3 pass · fail</small>
+            <td class="cell h5 fail" title="en-ar-negation on haiku: mean score 0.571, 0 of 3 repeats passed">
+              0.57<small>0/3 pass · fail</small>
             </td>
-            <td class="cell h6 fail" title="en-ar-negation on qwen-local: mean score 0.733, 1 of 3 repeats passed, flaky">
-              0.73<small>1/3 pass · flaky · fail</small>
+            <td class="cell h6 fail" title="en-ar-negation on qwen-local: mean score 0.751, 1 of 3 repeats passed, flaky">
+              0.75<small>1/3 pass · flaky · fail</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-dosage</code> <span class="ci">en-ar, medical</span></td>
-            <td class="cell h7" title="en-ar-dosage on sonnet: mean score 0.817, 3 of 3 repeats passed">
+            <td class="cell h7" title="en-ar-dosage on sonnet: mean score 0.820, 3 of 3 repeats passed">
               0.82<small>3/3 pass</small>
             </td>
-            <td class="cell h5 fail" title="en-ar-dosage on haiku: mean score 0.633, 0 of 3 repeats passed">
-              0.63<small>0/3 pass · fail</small>
+            <td class="cell h5 fail" title="en-ar-dosage on haiku: mean score 0.611, 0 of 3 repeats passed">
+              0.61<small>0/3 pass · fail</small>
             </td>
-            <td class="cell h6" title="en-ar-dosage on qwen-local: mean score 0.800, 2 of 3 repeats passed, flaky">
+            <td class="cell h6" title="en-ar-dosage on qwen-local: mean score 0.803, 2 of 3 repeats passed, flaky">
               0.80<small>2/3 pass · flaky</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-legal</code> <span class="ci">en-ar, legal</span></td>
-            <td class="cell h7" title="en-ar-legal on sonnet: mean score 0.833, 2 of 3 repeats passed, flaky">
-              0.83<small>2/3 pass · flaky</small>
+            <td class="cell h7" title="en-ar-legal on sonnet: mean score 0.841, 2 of 3 repeats passed, flaky">
+              0.84<small>2/3 pass · flaky</small>
             </td>
-            <td class="cell h6 fail" title="en-ar-legal on haiku: mean score 0.700, 1 of 3 repeats passed, flaky">
-              0.70<small>1/3 pass · flaky · fail</small>
+            <td class="cell h6 fail" title="en-ar-legal on haiku: mean score 0.714, 1 of 3 repeats passed, flaky">
+              0.71<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h6 fail" title="en-ar-legal on qwen-local: mean score 0.800, 1 of 3 repeats passed, flaky">
+            <td class="cell h6 fail" title="en-ar-legal on qwen-local: mean score 0.801, 1 of 3 repeats passed, flaky">
               0.80<small>1/3 pass · flaky · fail</small>
             </td>
       </tr>
       <tr>
         <td><code>en-ar-refund</code> <span class="ci">en-ar, numbers</span></td>
-            <td class="cell h6 fail" title="en-ar-refund on sonnet: mean score 0.767, 1 of 3 repeats passed, flaky">
-              0.77<small>1/3 pass · flaky · fail</small>
+            <td class="cell h6 fail" title="en-ar-refund on sonnet: mean score 0.762, 1 of 3 repeats passed, flaky">
+              0.76<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h5 fail" title="en-ar-refund on haiku: mean score 0.583, 0 of 3 repeats passed">
+            <td class="cell h5 fail" title="en-ar-refund on haiku: mean score 0.584, 0 of 3 repeats passed">
               0.58<small>0/3 pass · fail</small>
             </td>
-            <td class="cell h7" title="en-ar-refund on qwen-local: mean score 0.883, 3 of 3 repeats passed">
+            <td class="cell h7" title="en-ar-refund on qwen-local: mean score 0.881, 3 of 3 repeats passed">
               0.88<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-percentage</code> <span class="ci">ar-en, numbers</span></td>
-            <td class="cell h7" title="ar-en-percentage on sonnet: mean score 0.883, 3 of 3 repeats passed">
-              0.88<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-percentage on sonnet: mean score 0.903, 3 of 3 repeats passed">
+              0.90<small>3/3 pass</small>
             </td>
-            <td class="cell h6 fail" title="ar-en-percentage on haiku: mean score 0.783, 1 of 3 repeats passed, flaky">
-              0.78<small>1/3 pass · flaky · fail</small>
+            <td class="cell h6 fail" title="ar-en-percentage on haiku: mean score 0.742, 1 of 3 repeats passed, flaky">
+              0.74<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h7" title="ar-en-percentage on qwen-local: mean score 0.883, 3 of 3 repeats passed">
-              0.88<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-percentage on qwen-local: mean score 0.903, 3 of 3 repeats passed">
+              0.90<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-proverb</code> <span class="ci">ar-en, idiom</span></td>
-            <td class="cell h7" title="ar-en-proverb on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-proverb on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h4 fail" title="ar-en-proverb on haiku: mean score 0.550, 0 of 3 repeats passed">
+            <td class="cell h4 fail" title="ar-en-proverb on haiku: mean score 0.552, 0 of 3 repeats passed">
               0.55<small>0/3 pass · fail</small>
             </td>
-            <td class="cell h7" title="ar-en-proverb on qwen-local: mean score 0.833, 2 of 3 repeats passed, flaky">
-              0.83<small>2/3 pass · flaky</small>
+            <td class="cell h6" title="ar-en-proverb on qwen-local: mean score 0.812, 2 of 3 repeats passed, flaky">
+              0.81<small>2/3 pass · flaky</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-notice</code> <span class="ci">ar-en, formal</span></td>
-            <td class="cell h7" title="ar-en-notice on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-notice on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h7" title="ar-en-notice on haiku: mean score 0.817, 2 of 3 repeats passed, flaky">
-              0.82<small>2/3 pass · flaky</small>
+            <td class="cell h7" title="ar-en-notice on haiku: mean score 0.815, 2 of 3 repeats passed, flaky">
+              0.81<small>2/3 pass · flaky</small>
             </td>
-            <td class="cell h5 fail" title="ar-en-notice on qwen-local: mean score 0.667, 1 of 3 repeats passed, flaky">
-              0.67<small>1/3 pass · flaky · fail</small>
+            <td class="cell h5 fail" title="ar-en-notice on qwen-local: mean score 0.658, 1 of 3 repeats passed, flaky">
+              0.66<small>1/3 pass · flaky · fail</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-egyptian</code> <span class="ci">ar-en, dialect</span></td>
-            <td class="cell h7" title="ar-en-egyptian on sonnet: mean score 0.883, 3 of 3 repeats passed">
-              0.88<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-egyptian on sonnet: mean score 0.887, 3 of 3 repeats passed">
+              0.89<small>3/3 pass</small>
             </td>
-            <td class="cell h6 fail" title="ar-en-egyptian on haiku: mean score 0.700, 0 of 3 repeats passed">
-              0.70<small>0/3 pass · fail</small>
+            <td class="cell h5 fail" title="ar-en-egyptian on haiku: mean score 0.687, 0 of 3 repeats passed">
+              0.69<small>0/3 pass · fail</small>
             </td>
             <td class="cell h6" title="ar-en-egyptian on qwen-local: mean score 0.783, 2 of 3 repeats passed, flaky">
               0.78<small>2/3 pass · flaky</small>
@@ -385,49 +662,49 @@ newly failing <code>en-ar-negation</code>, <code>ar-en-notice</code>; newly pass
       </tr>
       <tr>
         <td><code>ar-en-gulf</code> <span class="ci">ar-en, dialect</span></td>
-            <td class="cell h6 fail" title="ar-en-gulf on sonnet: mean score 0.717, 1 of 3 repeats passed, flaky">
+            <td class="cell h6 fail" title="ar-en-gulf on sonnet: mean score 0.719, 1 of 3 repeats passed, flaky">
               0.72<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h6 fail" title="ar-en-gulf on haiku: mean score 0.750, 1 of 3 repeats passed, flaky">
-              0.75<small>1/3 pass · flaky · fail</small>
+            <td class="cell h6 fail" title="ar-en-gulf on haiku: mean score 0.773, 1 of 3 repeats passed, flaky">
+              0.77<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h7" title="ar-en-gulf on qwen-local: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-gulf on qwen-local: mean score 0.891, 3 of 3 repeats passed">
+              0.89<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-place-names</code> <span class="ci">ar-en, names</span></td>
-            <td class="cell h7" title="ar-en-place-names on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-place-names on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h7" title="ar-en-place-names on haiku: mean score 0.833, 3 of 3 repeats passed">
-              0.83<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-place-names on haiku: mean score 0.851, 3 of 3 repeats passed">
+              0.85<small>3/3 pass</small>
             </td>
-            <td class="cell h7" title="ar-en-place-names on qwen-local: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-place-names on qwen-local: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-weather</code> <span class="ci">ar-en, names</span></td>
-            <td class="cell h7" title="ar-en-weather on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-weather on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h6 fail" title="ar-en-weather on haiku: mean score 0.800, 0 of 3 repeats passed">
-              0.80<small>0/3 pass · fail</small>
+            <td class="cell h6 fail" title="ar-en-weather on haiku: mean score 0.782, 0 of 3 repeats passed">
+              0.78<small>0/3 pass · fail</small>
             </td>
-            <td class="cell h7" title="ar-en-weather on qwen-local: mean score 0.883, 3 of 3 repeats passed">
-              0.88<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-weather on qwen-local: mean score 0.862, 3 of 3 repeats passed">
+              0.86<small>3/3 pass</small>
             </td>
       </tr>
       <tr>
         <td><code>ar-en-announcement</code> <span class="ci">ar-en, formal</span></td>
-            <td class="cell h7" title="ar-en-announcement on sonnet: mean score 0.900, 3 of 3 repeats passed">
-              0.90<small>3/3 pass</small>
+            <td class="cell h7" title="ar-en-announcement on sonnet: mean score 0.917, 3 of 3 repeats passed">
+              0.92<small>3/3 pass</small>
             </td>
-            <td class="cell h6 fail" title="ar-en-announcement on haiku: mean score 0.767, 1 of 3 repeats passed, flaky">
+            <td class="cell h6 fail" title="ar-en-announcement on haiku: mean score 0.765, 1 of 3 repeats passed, flaky">
               0.77<small>1/3 pass · flaky · fail</small>
             </td>
-            <td class="cell h7" title="ar-en-announcement on qwen-local: mean score 0.833, 2 of 3 repeats passed, flaky">
+            <td class="cell h7" title="ar-en-announcement on qwen-local: mean score 0.826, 2 of 3 repeats passed, flaky">
               0.83<small>2/3 pass · flaky</small>
             </td>
       </tr>
@@ -487,6 +764,7 @@ newly failing <code>en-ar-negation</code>, <code>ar-en-notice</code>; newly pass
   other, even if most grades are identical, so read it next to the last column. Judge: <code>fake:claude-opus-5-5</code>.</p>
 </section>
 
+
 <section class="card">
   <h2>Latency, tokens and cost</h2>
   <p class="legend"><span><i style="background:var(--p50)"></i>p50</span><span><i style="background:var(--p95)"></i>p95</span></p>
@@ -544,6 +822,12 @@ newly failing <code>en-ar-negation</code>, <code>ar-en-notice</code>; newly pass
           <td class="num">1.000</td>
       </tr>
       <tr>
+        <td>chrf</td><td><code>chrf</code></td><td class="num">1</td>
+          <td class="num">0.902</td>
+          <td class="num">0.675</td>
+          <td class="num">0.807</td>
+      </tr>
+      <tr>
         <td>adequacy</td><td><code>judge</code></td><td class="num">2</td>
           <td class="num">0.888</td>
           <td class="num">0.638</td>
@@ -566,7 +850,7 @@ newly failing <code>en-ar-negation</code>, <code>ar-en-notice</code>; newly pass
     <h3>sonnet <span class="ci">7 failing samples</span></h3>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 0 &middot;
-score 0.50 &middot;
+score 0.48 &middot;
           failed: adequacy, vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -575,6 +859,9 @@ score 0.50 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.400</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.250</td>
@@ -588,7 +875,7 @@ score 0.50 &middot;
 <pre dir="auto">يسعدنا إعلامكم بقبول طلبكم.</pre>      </details>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 2 &middot;
-score 0.50 &middot;
+score 0.48 &middot;
           failed: adequacy, vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -597,6 +884,9 @@ score 0.50 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.400</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.250</td>
@@ -610,7 +900,7 @@ score 0.50 &middot;
 <pre dir="auto">يسعدنا إعلامكم بقبول طلبكم.</pre>      </details>
       <details>
         <summary><code>en-ar-legal</code> repeat 1 &middot;
-score 0.70 &middot;
+score 0.69 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -619,6 +909,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.638</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.250</td>
@@ -643,6 +936,9 @@ score 0.70 &middot;
             <tr><td>target_script</td><td class="num">1.000</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.686</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
               <td>yes</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.78.</td></tr>
@@ -663,6 +959,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.686</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -687,6 +986,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">1.000</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.598</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.60.</td></tr>
@@ -698,7 +1000,7 @@ score 0.60 &middot;
 <pre dir="auto">How about we go to the new restaurant tomorrow?</pre>      </details>
       <details>
         <summary><code>ar-en-gulf</code> repeat 1 &middot;
-score 0.70 &middot;
+score 0.68 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -707,6 +1009,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.598</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -721,7 +1026,7 @@ score 0.70 &middot;
     <h3>haiku <span class="ci">36 failing samples</span></h3>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 1 &middot;
-score 0.60 &middot;
+score 0.61 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -732,6 +1037,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.652</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.57.</td></tr>
@@ -745,7 +1053,7 @@ score 0.60 &middot;
 (Note: formal register kept, as in the source.)</pre>      </details>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.61 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -756,6 +1064,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.652</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.57.</td></tr>
@@ -769,7 +1080,7 @@ score 0.60 &middot;
 (Note: formal register kept, as in the source.)</pre>      </details>
       <details>
         <summary><code>en-ar-meeting-date</code> repeat 0 &middot;
-score 0.60 &middot;
+score 0.62 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -780,6 +1091,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.701</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.60.</td></tr>
@@ -792,7 +1106,7 @@ score 0.60 &middot;
 (The date and time are kept exactly as in the source.)</pre>      </details>
       <details>
         <summary><code>en-ar-meeting-date</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.62 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -803,6 +1117,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.701</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.60.</td></tr>
@@ -815,7 +1132,7 @@ score 0.60 &middot;
 (The date and time are kept exactly as in the source.)</pre>      </details>
       <details>
         <summary><code>en-ar-idiom</code> repeat 1 &middot;
-score 0.60 &middot;
+score 0.58 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -826,6 +1143,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.463</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.48.</td></tr>
@@ -839,7 +1159,7 @@ score 0.60 &middot;
 Note: this is an English idiom; the Arabic keeps the same image.</pre>      </details>
       <details>
         <summary><code>en-ar-idiom</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.58 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -850,6 +1170,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.463</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.48.</td></tr>
@@ -863,7 +1186,7 @@ score 0.60 &middot;
 Note: this is an English idiom; the Arabic keeps the same image.</pre>      </details>
       <details>
         <summary><code>en-ar-technical</code> repeat 0 &middot;
-score 0.60 &middot;
+score 0.62 &middot;
           failed: target_script        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -874,6 +1197,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.690</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
               <td>yes</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.75.</td></tr>
@@ -896,6 +1222,9 @@ score 0.70 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.690</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
               <td>yes</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.75.</td></tr>
@@ -918,6 +1247,9 @@ score 0.70 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.690</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
               <td>yes</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.75.</td></tr>
@@ -929,7 +1261,7 @@ score 0.70 &middot;
 <pre dir="auto">أعد تشغيل الخادم بعد تحديث ملف التكوين (configuration file).</pre>      </details>
       <details>
         <summary><code>en-ar-negation</code> repeat 0 &middot;
-score 0.60 &middot;
+score 0.57 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -940,6 +1272,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.425</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.40.</td></tr>
@@ -953,7 +1288,7 @@ score 0.60 &middot;
 (Translated into Modern Standard Arabic.)</pre>      </details>
       <details>
         <summary><code>en-ar-negation</code> repeat 1 &middot;
-score 0.60 &middot;
+score 0.57 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -964,6 +1299,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.425</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.40.</td></tr>
@@ -977,7 +1315,7 @@ score 0.60 &middot;
 (Translated into Modern Standard Arabic.)</pre>      </details>
       <details>
         <summary><code>en-ar-negation</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.57 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -988,6 +1326,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.425</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.40.</td></tr>
@@ -1001,7 +1342,7 @@ score 0.60 &middot;
 (Translated into Modern Standard Arabic.)</pre>      </details>
       <details>
         <summary><code>en-ar-dosage</code> repeat 0 &middot;
-score 0.70 &middot;
+score 0.67 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1010,6 +1351,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.498</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1023,7 +1367,7 @@ score 0.70 &middot;
 <pre dir="auto">تناول حبة واحدة مرتين في اليوم بعد الوجبات.</pre>      </details>
       <details>
         <summary><code>en-ar-dosage</code> repeat 1 &middot;
-score 0.60 &middot;
+score 0.58 &middot;
           failed: adequacy, vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1032,6 +1376,9 @@ score 0.60 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.498</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1045,7 +1392,7 @@ score 0.60 &middot;
 <pre dir="auto">تناول حبة واحدة مرتين في اليوم بعد الوجبات.</pre>      </details>
       <details>
         <summary><code>en-ar-dosage</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.58 &middot;
           failed: adequacy, vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1054,6 +1401,9 @@ score 0.60 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.498</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1067,7 +1417,7 @@ score 0.60 &middot;
 <pre dir="auto">تناول حبة واحدة مرتين في اليوم بعد الوجبات.</pre>      </details>
       <details>
         <summary><code>en-ar-legal</code> repeat 1 &middot;
-score 0.60 &middot;
+score 0.61 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1078,6 +1428,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.677</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.48.</td></tr>
@@ -1091,7 +1444,7 @@ score 0.60 &middot;
 Note: &#39;shall be governed by&#39; is rendered with the standard Arabic legal formula.</pre>      </details>
       <details>
         <summary><code>en-ar-legal</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.61 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1102,6 +1455,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.677</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.48.</td></tr>
@@ -1126,6 +1482,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.587</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.50.</td></tr>
@@ -1149,6 +1508,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.587</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.50.</td></tr>
@@ -1161,7 +1523,7 @@ score 0.60 &middot;
 (The amount and the number of days are kept as in the source.)</pre>      </details>
       <details>
         <summary><code>en-ar-refund</code> repeat 2 &middot;
-score 0.55 &middot;
+score 0.56 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1172,6 +1534,9 @@ score 0.55 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[A-Za-z]{2,}/</td></tr>
+            <tr><td>chrf</td><td class="num">0.587</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.375</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.50.</td></tr>
@@ -1184,7 +1549,7 @@ score 0.55 &middot;
 (The amount and the number of days are kept as in the source.)</pre>      </details>
       <details>
         <summary><code>ar-en-percentage</code> repeat 1 &middot;
-score 0.75 &middot;
+score 0.71 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1193,6 +1558,9 @@ score 0.75 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.499</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.375</td>
@@ -1208,7 +1576,7 @@ score 0.75 &middot;
 (Note: the percentage is kept as in the source.)</pre>      </details>
       <details>
         <summary><code>ar-en-percentage</code> repeat 2 &middot;
-score 0.70 &middot;
+score 0.67 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1217,6 +1585,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.499</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1232,7 +1603,7 @@ score 0.70 &middot;
 (Note: the percentage is kept as in the source.)</pre>      </details>
       <details>
         <summary><code>ar-en-proverb</code> repeat 0 &middot;
-score 0.60 &middot;
+score 0.59 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1243,6 +1614,9 @@ score 0.60 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[؀-ۿ]/</td></tr>
+            <tr><td>chrf</td><td class="num">0.562</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.57.</td></tr>
@@ -1256,7 +1630,7 @@ score 0.60 &middot;
 Note: this is a well-known Arabic proverb (الوقت كالسيف) meaning that time must be used well.</pre>      </details>
       <details>
         <summary><code>ar-en-proverb</code> repeat 1 &middot;
-score 0.50 &middot;
+score 0.51 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1267,6 +1641,9 @@ score 0.50 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[؀-ۿ]/</td></tr>
+            <tr><td>chrf</td><td class="num">0.562</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.57.</td></tr>
@@ -1291,6 +1668,9 @@ score 0.55 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[؀-ۿ]/</td></tr>
+            <tr><td>chrf</td><td class="num">0.562</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.625</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.57.</td></tr>
@@ -1315,6 +1695,9 @@ score 0.75 &middot;
             <tr><td>target_script</td><td class="num">1.000</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.773</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.625</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.82.</td></tr>
@@ -1327,7 +1710,7 @@ score 0.75 &middot;
 (Formal public-notice register.)</pre>      </details>
       <details>
         <summary><code>ar-en-egyptian</code> repeat 0 &middot;
-score 0.70 &middot;
+score 0.68 &middot;
           failed: vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1336,6 +1719,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.589</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -1349,7 +1735,7 @@ score 0.70 &middot;
 <pre dir="auto">I can&#39;t come today, I have a lot of work.</pre>      </details>
       <details>
         <summary><code>ar-en-egyptian</code> repeat 1 &middot;
-score 0.70 &middot;
+score 0.68 &middot;
           failed: vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1358,6 +1744,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.589</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -1382,6 +1771,9 @@ score 0.70 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[؀-ۿ]/</td></tr>
+            <tr><td>chrf</td><td class="num">0.686</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
               <td>yes</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.75.</td></tr>
@@ -1395,7 +1787,7 @@ score 0.70 &middot;
 Note: &#39;مش هقدر&#39; is Egyptian Arabic for &#39;I won&#39;t be able to&#39;.</pre>      </details>
       <details>
         <summary><code>ar-en-gulf</code> repeat 0 &middot;
-score 0.65 &middot;
+score 0.68 &middot;
           failed: target_script, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1406,6 +1798,9 @@ score 0.65 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[؀-ۿ]/</td></tr>
+            <tr><td>chrf</td><td class="num">0.835</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.625</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.76.</td></tr>
@@ -1419,7 +1814,7 @@ score 0.65 &middot;
 (Note: &#39;وش رايك&#39; is Gulf dialect for &#39;what do you think&#39;.)</pre>      </details>
       <details>
         <summary><code>ar-en-gulf</code> repeat 1 &middot;
-score 0.75 &middot;
+score 0.76 &middot;
           failed: target_script        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1430,6 +1825,9 @@ score 0.75 &middot;
             <tr><td>target_script</td><td class="num">0.000</td>
               <td>no</td>
               <td dir="auto">unexpected match for /[؀-ۿ]/</td></tr>
+            <tr><td>chrf</td><td class="num">0.835</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.875</td>
               <td>yes</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.76.</td></tr>
@@ -1443,7 +1841,7 @@ score 0.75 &middot;
 (Note: &#39;وش رايك&#39; is Gulf dialect for &#39;what do you think&#39;.)</pre>      </details>
       <details>
         <summary><code>ar-en-weather</code> repeat 0 &middot;
-score 0.80 &middot;
+score 0.78 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1452,6 +1850,9 @@ score 0.80 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.691</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1467,7 +1868,7 @@ score 0.80 &middot;
 (Note: day and place names kept as in the source.)</pre>      </details>
       <details>
         <summary><code>ar-en-weather</code> repeat 1 &middot;
-score 0.80 &middot;
+score 0.78 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1476,6 +1877,9 @@ score 0.80 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.691</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1491,7 +1895,7 @@ score 0.80 &middot;
 (Note: day and place names kept as in the source.)</pre>      </details>
       <details>
         <summary><code>ar-en-weather</code> repeat 2 &middot;
-score 0.80 &middot;
+score 0.78 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1500,6 +1904,9 @@ score 0.80 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.691</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1524,6 +1931,9 @@ score 0.75 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.759</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.625</td>
@@ -1549,6 +1959,9 @@ score 0.75 &middot;
             <tr><td>target_script</td><td class="num">1.000</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.759</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.625</td>
               <td>no</td>
               <td dir="auto">Heuristic judge: token overlap with the reference is 0.83.</td></tr>
@@ -1562,7 +1975,7 @@ score 0.75 &middot;
     <h3>qwen-local <span class="ci">13 failing samples</span></h3>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 0 &middot;
-score 0.80 &middot;
+score 0.76 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1571,6 +1984,9 @@ score 0.80 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.566</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1584,7 +2000,7 @@ score 0.80 &middot;
 <pre dir="auto">نحن سعداء لإبلاغكم بأن طلبكم قد تم قبوله.</pre>      </details>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 1 &middot;
-score 0.75 &middot;
+score 0.72 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1593,6 +2009,9 @@ score 0.75 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.566</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.375</td>
@@ -1606,7 +2025,7 @@ score 0.75 &middot;
 <pre dir="auto">نحن سعداء لإبلاغكم بأن طلبكم قد تم قبوله.</pre>      </details>
       <details>
         <summary><code>en-ar-acceptance</code> repeat 2 &middot;
-score 0.80 &middot;
+score 0.76 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1615,6 +2034,9 @@ score 0.80 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.566</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1628,7 +2050,7 @@ score 0.80 &middot;
 <pre dir="auto">نحن سعداء لإبلاغكم بأن طلبكم قد تم قبوله.</pre>      </details>
       <details>
         <summary><code>en-ar-negation</code> repeat 0 &middot;
-score 0.70 &middot;
+score 0.72 &middot;
           failed: vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1637,6 +2059,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.839</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -1650,7 +2075,7 @@ score 0.70 &middot;
 <pre dir="auto">تم تسليم الطرد لأن العنوان كان ناقصًا.</pre>      </details>
       <details>
         <summary><code>en-ar-negation</code> repeat 1 &middot;
-score 0.70 &middot;
+score 0.72 &middot;
           failed: vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1659,6 +2084,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.839</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -1672,7 +2100,7 @@ score 0.70 &middot;
 <pre dir="auto">تم تسليم الطرد لأن العنوان كان ناقصًا.</pre>      </details>
       <details>
         <summary><code>en-ar-dosage</code> repeat 1 &middot;
-score 0.60 &middot;
+score 0.58 &middot;
           failed: adequacy, vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1681,6 +2109,9 @@ score 0.60 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.462</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1694,7 +2125,7 @@ score 0.60 &middot;
 <pre dir="auto">خذ قرص واحد مرتين باليوم بعد الوجبات.</pre>      </details>
       <details>
         <summary><code>en-ar-legal</code> repeat 0 &middot;
-score 0.75 &middot;
+score 0.74 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1703,6 +2134,9 @@ score 0.75 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.708</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.375</td>
@@ -1716,7 +2150,7 @@ score 0.75 &middot;
 <pre dir="auto">هذه الاتفاقية ستُحكم بواسطة قوانين دولة قطر.</pre>      </details>
       <details>
         <summary><code>en-ar-legal</code> repeat 2 &middot;
-score 0.80 &middot;
+score 0.78 &middot;
           failed: adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1725,6 +2159,9 @@ score 0.80 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.708</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1738,7 +2175,7 @@ score 0.80 &middot;
 <pre dir="auto">هذه الاتفاقية ستُحكم بواسطة قوانين دولة قطر.</pre>      </details>
       <details>
         <summary><code>ar-en-proverb</code> repeat 1 &middot;
-score 0.70 &middot;
+score 0.68 &middot;
           failed: vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1747,6 +2184,9 @@ score 0.70 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.587</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -1760,7 +2200,7 @@ score 0.70 &middot;
 <pre dir="auto">Time is like the sword, if you not cut it, it cut you.</pre>      </details>
       <details>
         <summary><code>ar-en-notice</code> repeat 0 &middot;
-score 0.60 &middot;
+score 0.59 &middot;
           failed: key_terms, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1769,6 +2209,9 @@ score 0.60 &middot;
               <td>no</td>
               <td dir="auto">missing &#39;unattended&#39;</td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.512</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1782,7 +2225,7 @@ score 0.60 &middot;
 <pre dir="auto">Please don&#39;t leave the luggage without watching at any time.</pre>      </details>
       <details>
         <summary><code>ar-en-notice</code> repeat 2 &middot;
-score 0.60 &middot;
+score 0.59 &middot;
           failed: key_terms, adequacy        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1791,6 +2234,9 @@ score 0.60 &middot;
               <td>no</td>
               <td dir="auto">missing &#39;unattended&#39;</td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.512</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1804,7 +2250,7 @@ score 0.60 &middot;
 <pre dir="auto">Please don&#39;t leave the luggage without watching at any time.</pre>      </details>
       <details>
         <summary><code>ar-en-egyptian</code> repeat 0 &middot;
-score 0.60 &middot;
+score 0.56 &middot;
           failed: adequacy, vs_reference        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1813,6 +2259,9 @@ score 0.60 &middot;
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.352</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.500</td>
@@ -1826,7 +2275,7 @@ score 0.60 &middot;
 <pre dir="auto">I will not can come today, I have much work.</pre>      </details>
       <details>
         <summary><code>ar-en-announcement</code> repeat 1 &middot;
-score 0.70 &middot;
+score 0.69 &middot;
           failed: key_terms        </summary>
         <table>
           <thead><tr><th>Scorer</th><th class="num">Value</th><th>Passed</th><th>Detail</th></tr></thead>
@@ -1835,6 +2284,9 @@ score 0.70 &middot;
               <td>no</td>
               <td dir="auto">missing &#39;branch&#39;</td></tr>
             <tr><td>target_script</td><td class="num">1.000</td>
+              <td>yes</td>
+              <td dir="auto"></td></tr>
+            <tr><td>chrf</td><td class="num">0.667</td>
               <td>yes</td>
               <td dir="auto"></td></tr>
             <tr><td>adequacy</td><td class="num">0.750</td>
@@ -1848,7 +2300,7 @@ score 0.70 &middot;
 <pre dir="auto">We are happy to announce the opening of our new subsidiary in Dubai.</pre>      </details>
 </section>
 
-<footer>Generated by yardstick 0.1.0 from a run recorded by yardstick 0.1.0.
+<footer>Generated by yardstick 0.2.0 from a run recorded by yardstick 0.2.0.
 This file is self-contained: no scripts, fonts or external requests.</footer>
 </main>
 </body>
