@@ -150,7 +150,10 @@ flowchart TD
 
 A run file holds every sample (output, latency, tokens, stop reason, the model that
 actually served it, every scorer result), the suite's content hash and the prices used,
-so `compare` and `report` never need the suite or the network.
+so `compare` and `report` never need the suite or the network. With `--jsonl FILE`, each
+sample is also appended to a JSON Lines file the moment it is scored (a header line,
+then one sample per line, flushed as written), so a long run can be watched or consumed
+before it ends.
 
 ## Methodology
 
@@ -353,7 +356,7 @@ process group. Which limits the OS accepted is recorded with each result.
 
 | Command | Does |
 |---|---|
-| `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
+| `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE] [--jsonl FILE]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
 | `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--interval M] [--explain N] [--json FILE]` | paired comparison and the N worst per-case changes; exits 1 on a significant regression |
 | `yardstick report RUN [--baseline RUN] [-o FILE]` | writes a self-contained HTML report |
 | `yardstick -v` / `--log-json` | info logs, or JSON lines on stderr for CI |
