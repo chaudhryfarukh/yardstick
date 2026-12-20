@@ -65,9 +65,28 @@ async def test_unmatched_prompt_is_a_recorded_error_not_fatal():
 
 
 async def test_latency_follows_the_profile():
-    completion = await provider().complete(Request(model="slow-model", prompt="capital"))
-    assert 1.6 <= completion.latency_s <= 2.6
-    assert completion.output_tokens >= 1
+    fake = provider()
+    latencies = sorted(
+        [(await fake.complete(Request(model="slow-model", prompt="capital", sample=i))).latency_s
+         for i in range(201)]
+    )  # fmt: skip
+    assert 1.8 < latencies[100] < 2.2  # median near the profile's 2s
+    assert latencies[-1] <= 6.0
+    assert latencies[-1] - latencies[100] > latencies[100] - latencies[0]  # right tail
+
+
+async def test_realtime_sleeps_for_the_simulated_latency():
+    slept: list[float] = []
+
+    async def record(seconds: float) -> None:
+        slept.append(seconds)
+
+    fast = FakeProvider(FakeScript.model_validate(SCRIPT), sleep=record)
+    await fast.complete(Request(model="slow-model", prompt="capital"))
+    assert slept == []
+    realtime = FakeProvider(FakeScript.model_validate({**SCRIPT, "realtime": True}), sleep=record)
+    completion = await realtime.complete(Request(model="slow-model", prompt="capital"))
+    assert slept == [completion.latency_s]
 
 
 def test_invalid_script_file(tmp_path):
@@ -124,4 +143,23 @@ async def test_groundedness_heuristic_on_json_output():
         "date: 2024-03-15": True,
         "total: 1250.5": True,
         "due: 2024-04-15": False,
+    }
+
+
+async def test_groundedness_heuristic_knows_symbols_ocr_and_arabic_dates():
+    context = "N0RTHW1ND SUPPLY C0.  Date: ٢٠٢٧/٠١/١٥  T0TAL £121.80"
+    output = json.dumps(
+        {"vendor": "Northwind Supply Co.", "date": "2027-01-15", "currency": "GBP",
+         "total": 121.8, "currency_guess": "EUR"}
+    )  # fmt: skip
+    reply = await provider().complete(
+        Request(model="j", prompt=groundedness_prompt(context, output), system=GROUNDEDNESS_SYSTEM)
+    )
+    claims = {c["claim"]: c["supported"] for c in json.loads(reply.text)["claims"]}
+    assert claims == {
+        "vendor: Northwind Supply Co.": True,
+        "date: 2027-01-15": True,
+        "currency: GBP": True,
+        "total: 121.8": True,
+        "currency_guess: EUR": False,
     }
