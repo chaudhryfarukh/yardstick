@@ -64,8 +64,8 @@ class Suite(BaseModel):
         _unique("model id", [m.label for m in self.models])
         _unique("case id", [c.id for c in self.cases])
         _unique("scorer name", [s.name for s in self.scorers])
-        if self.judge is None and any(s.uses_judge for s in self.scorers):
-            judged = [s.name for s in self.scorers if s.uses_judge]
+        if self.judge is None and any(s.needs_judge for s in self.scorers):
+            judged = [s.name for s in self.scorers if s.needs_judge]
             raise ValueError(f"scorers {judged} need a judge: add a top-level 'judge:' model")
         try:
             self._template = _JINJA.from_string(self.prompt.template)

@@ -6,6 +6,7 @@ from yardstick.scorers.base import BaseScorer, ScoreResult, ScoringContext
 from yardstick.scorers.code import CodeExecution
 from yardstick.scorers.judge import Groundedness, PairwiseJudge, PointwiseJudge
 from yardstick.scorers.overlap import Bleu, ChrF
+from yardstick.scorers.refusal import Refusal
 from yardstick.scorers.structured import JsonFields, JsonSchema, Numeric
 from yardstick.scorers.text import Contains, ExactMatch, RegexMatch
 
@@ -21,7 +22,8 @@ Scorer = Annotated[
     | CodeExecution
     | PointwiseJudge
     | PairwiseJudge
-    | Groundedness,
+    | Groundedness
+    | Refusal,
     Field(discriminator="type"),
 ]
 

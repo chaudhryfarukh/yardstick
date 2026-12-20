@@ -181,6 +181,13 @@ def _judge_notes(summaries: list[ModelSummary]) -> list[str]:
             parts.append(f"self-agreement alpha {alpha} over {j.pointwise_items} items")
         if parts:
             notes.append(f"judge on {s.model}: " + "; ".join(parts))
+        r = s.refusals
+        if r is not None:
+            notes.append(
+                f"refusals on {s.model}: declined {r.over_refused} of {r.should_answer} samples "
+                f"it should answer, answered {r.under_refused} of {r.should_refuse} it should "
+                "decline"
+            )
     return notes
 
 

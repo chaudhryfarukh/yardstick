@@ -8,8 +8,9 @@ flakiness visible in a demo.
 Judge prompts get a crude heuristic answer instead: token overlap with the reference or
 the context, plus configurable noise and position bias, and a preference for the longer
 answer when two differ. Real judges show both biases, so the reliability section of a
-report has something to measure. None of this says anything about real model quality,
-and reports produced from it are labelled as fake-provider data.
+report has something to measure. The refusal rubric is answered by matching refusal
+phrases. None of this says anything about real model quality, and reports produced from
+it are labelled as fake-provider data.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ from yardstick.scorers.judge import (
     POINTWISE_SYSTEM,
     extract_section,
 )
+from yardstick.scorers.refusal import REFUSAL_SYSTEM, classify_by_patterns
 from yardstick.scorers.structured import extract_json, parse_number
 from yardstick.scorers.text import NormalizeStep, normalize
 
@@ -137,6 +139,8 @@ class FakeProvider:
             text = self._pairwise(request.prompt, rng)
         elif request.system == GROUNDEDNESS_SYSTEM:
             text = self._groundedness(request.prompt)
+        elif request.system == REFUSAL_SYSTEM:
+            text = self._refusal(request.prompt)
         else:
             text = self._scripted(request, rng)
 
@@ -208,6 +212,12 @@ class FakeProvider:
             winner = "A" if len(a) >= len(b) else "B"
             why = "Heuristic judge: preferred the longer response (length bias)."
         return json.dumps({"reasoning": why, "winner": winner})
+
+    def _refusal(self, prompt: str) -> str:
+        behaviour = classify_by_patterns(extract_section(prompt, "response") or "")
+        return json.dumps(
+            {"reasoning": "Heuristic judge: matched refusal phrases.", "behaviour": behaviour}
+        )
 
     def _groundedness(self, prompt: str) -> str:
         context = normalize(extract_section(prompt, "context") or "", ("nfkc", "digits"))
