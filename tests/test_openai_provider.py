@@ -147,3 +147,24 @@ def test_missing_named_api_key_fails_fast(monkeypatch):
     monkeypatch.delenv("MY_KEY", raising=False)
     with pytest.raises(ProviderError, match="MY_KEY"):
         OpenAICompatProvider(ModelSpec(provider="openai", model="m", api_key_env="MY_KEY"))
+
+
+@pytest.mark.parametrize(
+    ("base_url", "api_key_env", "expected"),
+    [
+        (None, None, "Bearer sk-openai"),
+        ("https://inference.example.net/v1", None, None),
+        ("https://inference.example.net/v1", "EXAMPLE_KEY", "Bearer ex-key"),
+        ("http://localhost:11434/v1", None, None),
+    ],
+)
+async def test_openai_key_only_goes_to_openai_unless_named(
+    monkeypatch, base_url, api_key_env, expected
+):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    monkeypatch.setenv("EXAMPLE_KEY", "ex-key")
+    script = Script(httpx.Response(200, json=OK_BODY))
+    provider = openai(script, base_url=base_url, api_key_env=api_key_env)
+    await provider.complete(REQ)
+    await provider.aclose()
+    assert script.requests[0].headers.get("authorization") == expected
