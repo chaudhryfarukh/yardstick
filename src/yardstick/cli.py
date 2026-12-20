@@ -28,6 +28,7 @@ from yardstick.cache import CacheMode, ResponseCache
 from yardstick.compare import Comparison, compare_runs
 from yardstick.errors import YardstickError
 from yardstick.pricing import load_pricing
+from yardstick.report import render_report
 from yardstick.results import load_run, save_run
 from yardstick.runner import RunOptions, run_suite
 from yardstick.stats import Interval
@@ -300,3 +301,31 @@ def compare(
         out.print(f"[bold red]regression detected[/] (alpha {alpha}, Holm-adjusted)")
         raise typer.Exit(EXIT_REGRESSION)
     out.print("[green]no statistically significant regression[/]")
+
+
+@app.command()
+def report(
+    run_path: Annotated[Path, typer.Argument(help="Run file to report on")],
+    output: Annotated[
+        Path | None, typer.Option("--out", "-o", help="HTML file (default: next to the run)")
+    ] = None,
+    baseline: Annotated[
+        Path | None, typer.Option(help="Baseline run file: adds a paired comparison section")
+    ] = None,
+) -> None:
+    """Write a single self-contained HTML report for a run."""
+    with _user_errors():
+        result = load_run(run_path)
+        comparison = None
+        if baseline is not None:
+            comparison = compare_runs(load_run(baseline), result)
+        html = render_report(
+            result,
+            summarize(result, seed=result.seed),
+            comparison,
+            baseline_label=baseline.name if baseline else None,
+        )
+        path = output or run_path.with_suffix(".html")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(html, encoding="utf-8")
+        out.print(f"wrote {path}", highlight=False)

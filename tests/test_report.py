@@ -1,0 +1,153 @@
+import re
+
+import pytest
+from typer.testing import CliRunner
+
+from tests.factories import make_run
+from yardstick.cli import app
+from yardstick.compare import compare_runs
+from yardstick.report import render_report
+from yardstick.report.charts import IntervalRow, heat_level, interval_chart, nice_ticks
+from yardstick.results import save_run
+from yardstick.scorers import ScoreResult
+from yardstick.summary import summarize
+
+runner = CliRunner()
+
+
+def _render(run, baseline=None):
+    comparison = compare_runs(baseline, run, resamples=500) if baseline else None
+    return render_report(run, summarize(run, resamples=500), comparison, baseline_label="base.json")
+
+
+@pytest.fixture
+def run():
+    return make_run(
+        {
+            "alpha": {"c1": [1.0, 1.0], "c2": [0.0, 1.0], "c3": [0.0, 0.0]},
+            "beta": {"c1": [1.0, 1.0], "c2": [1.0, 1.0], "c3": [1.0, 0.0]},
+        }
+    )
+
+
+def test_report_is_self_contained(run):
+    html = _render(run)
+    assert html.startswith("<!DOCTYPE html>")
+    assert "<script" not in html
+    assert "<link" not in html
+    assert not re.search(r"""(src|href)\s*=\s*["']?(https?:)?//""", html)
+    assert "@import" not in html
+    assert html.count("<svg") >= 3
+
+
+def test_model_output_is_escaped(run):
+    sample = run.samples[0]
+    sample.output = '<img src=x onerror="alert(1)"> </pre><script>alert(2)</script>'
+    sample.passed = False
+    html = _render(run)
+    assert "<img src=x" not in html
+    assert "<script>alert(2)" not in html
+    assert "&lt;script&gt;alert(2)&lt;/script&gt;" in html
+
+
+def test_arabic_output_keeps_its_direction(run):
+    sample = run.samples[0]
+    sample.output = "القطة نائمة على الأريكة"
+    sample.passed = False
+    html = _render(run)
+    assert '<pre dir="auto">القطة نائمة على الأريكة</pre>' in html
+
+
+def test_errors_are_listed_before_plain_failures(run):
+    run.samples[1].passed = False
+    run.samples[4].error = "provider error: HTTP 503"
+    run.samples[4].score = None
+    run.samples[4].passed = None
+    html = _render(run)
+    failures = html[html.index("Failures and errors") :]
+    assert failures.index("HTTP 503") < failures.index("repeat 1")
+
+
+def test_simulated_runs_are_labelled(run):
+    assert "Simulated data." not in _render(run)
+    for model in run.models:
+        model.provider = "fake"
+    assert "Simulated data." in _render(run)
+
+
+def test_comparison_section_appears_with_a_baseline(run):
+    html = _render(run, baseline=make_run({"alpha": {"c1": [1.0], "c2": [1.0], "c3": [1.0]}}))
+    assert "Change from baseline" in html
+    assert "vs base.json" in html
+
+
+def test_flaky_cases_are_marked(run):
+    html = _render(run)
+    # alpha/c2 and beta/c3 both passed and failed across repeats.
+    assert html.count("<small>&#9680; ") == 2
+
+
+def test_judge_section_only_when_a_judge_ran(run):
+    assert "Judge reliability" not in _render(run)
+    for sample in run.samples:
+        sample.scores.append(
+            ScoreResult(
+                scorer="judge",
+                value=0.75,
+                passed=True,
+                meta={"judge_scores": [4, 4]},
+                judge_input_tokens=50,
+                judge_output_tokens=10,
+            )
+        )
+    assert "Judge reliability" in _render(run)
+
+
+def test_cli_report_writes_html_next_to_the_run(tmp_path, run):
+    path = tmp_path / "run.json"
+    save_run(run, path)
+    base = tmp_path / "base.json"
+    save_run(run, base)
+    result = runner.invoke(app, ["report", str(path), "--baseline", str(base)])
+    assert result.exit_code == 0, result.output
+    html = (tmp_path / "run.html").read_text(encoding="utf-8")
+    assert "vs base.json" in html
+
+
+def test_cli_report_on_a_missing_file_exits_2(tmp_path):
+    result = runner.invoke(app, ["report", str(tmp_path / "nope.json")])
+    assert result.exit_code == 2
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "expected"),
+    [
+        (0, 1, [0, 0.2, 0.4, 0.6, 0.8, 1.0]),
+        (0, 0.37, [0, 0.1, 0.2, 0.3]),
+        (-0.3, 0.3, [-0.2, 0, 0.2]),
+        (5, 5, [5]),
+    ],
+)
+def test_nice_ticks(low, high, expected):
+    assert nice_ticks(low, high) == pytest.approx(expected)
+
+
+def test_interval_chart_clamps_to_its_domain():
+    svg = interval_chart(
+        [IntervalRow(label="m", estimate=0.5, low=-2.0, high=3.0, value_text="x", title="t")],
+        low=0,
+        high=1,
+        tick_format=str,
+        aria="chart",
+    )
+    xs = [float(x) for x in re.findall(r'x[12]?="(-?[\d.]+)"', str(svg))]
+    assert min(xs) >= 0
+    assert 'role="img"' in str(svg)
+    assert "<title>t</title>" in str(svg)
+
+
+def test_heat_levels_cover_the_range():
+    assert heat_level(0.0) == 0
+    assert heat_level(1.0) == 8
+    assert heat_level(0.5) == 4
+    assert heat_level(None) is None
