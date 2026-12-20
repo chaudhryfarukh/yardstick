@@ -55,6 +55,12 @@ scorers:
     name: target_script
     key: leftover_script
     must_match: false
+  # Character overlap with the reference. A faithful paraphrase can score 0.4, so the
+  # bar only catches output that has little to do with the reference; the judge decides
+  # the rest.
+  - type: chrf
+    pass_at: 0.3
+    normalize: [nfkc, arabic, digits]
   - type: judge
     name: adequacy
     weight: 2
