@@ -312,6 +312,11 @@ suites more. The false-positive rates move by about a point between runs of the 
 
 ## Writing good eval cases
 
+[docs/writing-cases.md](docs/writing-cases.md) goes further: deterministic checks
+first, rubrics anchored level by level (translation, a support reply split into policy
+and tone, binary questions, summaries), how to check a rubric with the report's judge
+numbers, paired refusal cases, and a checklist for reviewing cases. The short version:
+
 - Give each case one job you can name, and tag it (`dialect`, `negation`,
   `number-format`). The per-case table is only useful if a red cell tells you what broke.
 - Check deterministically what can be checked deterministically, and send only judgment
