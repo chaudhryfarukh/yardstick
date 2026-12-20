@@ -11,6 +11,7 @@ import jinja2
 from yardstick import __version__
 from yardstick.compare import Comparison
 from yardstick.report.charts import IntervalRow, RangeRow, heat_level, interval_chart, range_chart
+from yardstick.report.diff import flipped_cases
 from yardstick.results import RunResult, Sample
 from yardstick.summary import ModelSummary
 
@@ -23,6 +24,7 @@ _ENV = jinja2.Environment(
     lstrip_blocks=True,
 )
 _MAX_FAILURES_PER_MODEL = 40
+_MAX_FLIPS_PER_MODEL = 12
 _MAX_OUTPUT_CHARS = 2_000
 _METHOD_NAMES = {
     "t": "Student t",
@@ -129,6 +131,7 @@ def render_report(
     summaries: list[ModelSummary],
     comparison: Comparison | None = None,
     *,
+    baseline: RunResult | None = None,
     baseline_label: str | None = None,
 ) -> str:
     duration = (run.finished_at - run.started_at).total_seconds()
@@ -160,6 +163,17 @@ def render_report(
         for c in s.per_case:
             cells[(c.case, s.model)] = c
 
+    # Diffs need the baseline's outputs, which a Comparison doesn't carry.
+    flipped = {}
+    if comparison is not None and baseline is not None:
+        flipped = flipped_cases(
+            baseline,
+            run,
+            comparison.changes,
+            limit=_MAX_FLIPS_PER_MODEL,
+            max_chars=_MAX_OUTPUT_CHARS,
+        )
+
     template = _ENV.get_template("report.html.j2")
     return template.render(
         run=run,
@@ -172,6 +186,8 @@ def render_report(
         cells=cells,
         heat_level=heat_level,
         failures=_failures(run),
+        flipped=flipped,
+        max_flips=_MAX_FLIPS_PER_MODEL,
         has_judge=any(s.judge.pairwise_items or s.judge.pointwise_items for s in summaries),
         duration=duration,
         generated_by=__version__,

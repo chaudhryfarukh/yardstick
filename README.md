@@ -10,7 +10,9 @@ template, models, scorers, cases), run it, and get a run file with per-case scor
 bootstrap confidence intervals, flaky-case detection, latency, tokens and cost.
 `yardstick compare` pairs two runs case by case and exits non-zero only when a
 regression is statistically significant, so it can gate a pull request. `yardstick
-report` turns a run into one self-contained HTML file.
+report` turns a run into one self-contained HTML file; given a baseline, it also shows
+each case that flipped between passing and failing as a side-by-side word diff of the two
+outputs.
 
 ![The yardstick HTML report comparing three models across two prompt versions](docs/sample-report.png)
 
@@ -375,7 +377,11 @@ unchanged id. Entries are written atomically and a corrupt entry counts as a mis
 external requests, so it opens from a CI artifact, an email or a file share and renders
 the same everywhere. The charts are dot-and-interval plots, a few lines of SVG each.
 Model output is HTML-escaped and rendered with `dir="auto"`, so Arabic reads right to
-left. The cost is no interactivity beyond native tooltips.
+left. The diffs of flipped cases are computed in Python with `difflib` over words and
+escaped before the `<del>`/`<ins>` marks go in, so they need no script either. Each side
+is one repeat whose own verdict matches its run's verdict for the case, so the pair shows
+the flip rather than a repeat that happened to agree. The cost is no interactivity beyond
+native tooltips and `<details>`.
 
 **The fake provider is a test fixture you can demo with.** It picks scripted variants by
 a hash of the model, prompt and repeat, so runs are reproducible and repeats still
@@ -443,7 +449,7 @@ src/yardstick/
   stats.py        bootstrap, Wilson, sign-flip, McNemar, Holm, Krippendorff
   summary.py      per-model and per-case summaries
   compare.py      paired comparison of two runs
-  report/         HTML template and SVG charts
+  report/         HTML template, SVG charts, word diffs of flipped cases
 examples/         translation (Arabic-English), extraction, coding, safety, ci
 ```
 
