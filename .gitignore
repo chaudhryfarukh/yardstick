@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# yardstick working files
+.yardstick-cache/
+runs/
+*.run.json
+
+# Node (screenshot script)
+node_modules/
+
+# Local config and secrets
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/

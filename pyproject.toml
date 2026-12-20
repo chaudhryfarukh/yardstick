@@ -1,0 +1,73 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "yardstick"
+version = "0.1.0"
+description = "Evaluate and regression-test LLM prompts, with statistics you can defend."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "YOUR_NAME" }]
+keywords = ["llm", "evaluation", "evals", "prompt-engineering", "llm-as-judge", "statistics"]
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Testing",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "anthropic>=2.23,<3",
+  "httpx>=0.28,<1",
+  "jinja2>=3.1",
+  "jsonschema>=4.23",
+  "numpy>=2.1",
+  "pydantic>=2.9",
+  "pyyaml>=6.0",
+  "rich>=13.9",
+  "typer>=0.15",
+]
+
+[project.optional-dependencies]
+dev = [
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.8",
+  "types-PyYAML",
+  "types-jsonschema",
+]
+
+[project.scripts]
+yardstick = "yardstick.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/yardstick"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PT", "C4", "ASYNC", "PIE"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "tests"]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"
+filterwarnings = ["error"]
