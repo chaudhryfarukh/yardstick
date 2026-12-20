@@ -1,0 +1,77 @@
+# Arabic <-> English translation, current prompt (v2).
+#
+#   yardstick run examples/translation/suite.yaml           # real models
+#   yardstick run examples/translation/suite.yaml --fake    # offline, scripted answers
+#
+# suite-v1.yaml is the previous prompt on the same cases. Run both and compare them to
+# see what the rewrite did to each model.
+name: translation
+description: Arabic <-> English in both directions, including dialect, dates, money and names.
+
+prompt:
+  system: You are a careful professional translator between Arabic and English.
+  template: |
+    Translate the text below from {{ source_lang }} into {{ target_lang }}.
+    Keep numbers, dates and names exactly as given. If the source is dialect, translate
+    its meaning into standard {{ target_lang }}. Reply with the translation only.
+
+    Text:
+    {{ text }}
+
+models:
+  - id: sonnet
+    provider: anthropic
+    model: claude-sonnet-5-5
+    params: {max_tokens: 1024, effort: low}
+  - id: haiku
+    provider: anthropic
+    model: claude-haiku-5-5
+    params: {max_tokens: 1024, effort: low}
+  - id: qwen-local
+    provider: openai
+    model: qwen3:8b
+    base_url: http://localhost:11434/v1   # Ollama's OpenAI-compatible endpoint
+    params: {max_tokens: 1024, temperature: 0.2}
+    timeout_s: 300                        # local models on a laptop GPU can be slow
+
+# A stronger model than any candidate. It shares a family with two of them, which risks
+# self-preference; point it at another provider if that matters for your decision.
+judge:
+  provider: anthropic
+  model: claude-opus-5-5
+  params: {max_tokens: 2048, effort: medium}
+
+repeats: 3
+concurrency: 32
+pricing: pricing.yaml
+
+scorers:
+  - type: contains
+    name: key_terms
+    # The arabic step drops diacritics and unifies alef and ta marbuta forms, so "سلّة"
+    # matches "سلة"; digits maps Arabic-Indic numerals to ASCII.
+    normalize: [nfkc, casefold, arabic, digits, whitespace]
+  - type: regex
+    name: target_script
+    key: leftover_script
+    must_match: false
+  - type: judge
+    name: adequacy
+    weight: 2
+    samples: 2
+    rubric: |
+      Score the translation against the source text and the reference.
+      5: meaning complete and accurate, natural for the target language, numbers, dates
+         and names preserved, nothing added.
+      4: accurate with minor awkwardness.
+      3: meaning mostly right but noticeably lossy, unnatural, or with added commentary.
+      2: a significant error in meaning, such as a wrong number, name or negation.
+      1: wrong meaning, untranslated, or mostly content that is not in the source.
+  - type: pairwise
+    name: vs_reference
+    rubric: Which translation conveys the meaning of the source more accurately and naturally?
+
+cases: cases.yaml
+
+fake:
+  responses: fake-responses.yaml

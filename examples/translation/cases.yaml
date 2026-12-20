@@ -1,0 +1,149 @@
+# Shared by suite.yaml and suite-v1.yaml, so both prompt versions are scored on exactly
+# the same cases and `yardstick compare` can pair them.
+#
+# contains: terms a correct translation must use. Only terms with one reasonable
+#   rendering; anything with several valid phrasings is left to the judge.
+# leftover_script: text in the source's script that should not survive translation.
+#   It also catches notes and glosses the model was told not to add.
+
+- id: en-ar-acceptance
+  tags: [en-ar, formal]
+  vars: {source_lang: English, target_lang: Arabic,
+         text: We are pleased to inform you that your application has been accepted.}
+  expected:
+    contains: [قبول, طلب]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: يسرّنا إبلاغكم بأنه قد تمّ قبول طلبكم.
+
+- id: en-ar-meeting-date
+  tags: [en-ar, dates]
+  vars: {source_lang: English, target_lang: Arabic,
+         text: "The meeting has been moved to 14 March 2027 at 10:30."}
+  expected:
+    # The digits step maps Arabic-Indic numerals, so ٢٠٢٧ and 2027 both match.
+    contains: [مارس, "2027", "10:30"]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: تم تغيير موعد الاجتماع إلى 14 مارس 2027 الساعة 10:30.
+
+- id: en-ar-idiom
+  tags: [en-ar, idiom]
+  vars: {source_lang: English, target_lang: Arabic, text: Don't put all your eggs in one basket.}
+  expected:
+    contains: [سلة]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: لا تضع كل البيض في سلة واحدة.
+
+- id: en-ar-technical
+  tags: [en-ar, technical]
+  vars: {source_lang: English, target_lang: Arabic,
+         text: Restart the server after updating the configuration file.}
+  expected:
+    contains: [الخادم, ملف]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: أعد تشغيل الخادم بعد تحديث ملف الإعدادات.
+
+- id: en-ar-negation
+  tags: [en-ar, negation]
+  vars: {source_lang: English, target_lang: Arabic,
+         text: The parcel was not delivered because the address was incomplete.}
+  expected:
+    # Dropping the negation keeps every key term, which is why the judge is in the suite.
+    contains: [الطرد, العنوان]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: لم يُسلَّم الطرد لأن العنوان كان ناقصًا.
+
+- id: en-ar-dosage
+  tags: [en-ar, medical]
+  vars: {source_lang: English, target_lang: Arabic, text: Take one tablet twice a day after meals.}
+  expected:
+    # Not "قرص": "حبة" is an equally good word for tablet.
+    contains: [مرتين]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: تناول قرصًا واحدًا مرتين يوميًا بعد الوجبات.
+
+- id: en-ar-legal
+  tags: [en-ar, legal]
+  vars: {source_lang: English, target_lang: Arabic,
+         text: This agreement shall be governed by the laws of the State of Qatar.}
+  expected:
+    contains: [قطر]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: تخضع هذه الاتفاقية لقوانين دولة قطر.
+
+- id: en-ar-refund
+  tags: [en-ar, numbers]
+  vars: {source_lang: English, target_lang: Arabic,
+         text: Your refund of $45.90 will reach your account within 5 business days.}
+  expected:
+    contains: ["45.90", أيام عمل]
+    leftover_script: "[A-Za-z]{2,}"
+    reference: سيصل المبلغ المسترد وقدره 45.90 دولارًا إلى حسابك خلال 5 أيام عمل.
+
+- id: ar-en-percentage
+  tags: [ar-en, numbers]
+  vars: {source_lang: Arabic, target_lang: English,
+         text: ارتفعت أسعار القمح بنسبة ٣٪ خلال الأسبوع الماضي.}
+  expected:
+    contains: [wheat, 3%]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: Wheat prices rose by 3% over the past week.
+
+- id: ar-en-proverb
+  tags: [ar-en, idiom]
+  vars: {source_lang: Arabic, target_lang: English, text: الوقت كالسيف إن لم تقطعه قطعك.}
+  expected:
+    contains: [time, sword]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: "Time is like a sword: if you don't cut it, it cuts you."
+
+- id: ar-en-notice
+  tags: [ar-en, formal]
+  vars: {source_lang: Arabic, target_lang: English, text: يرجى عدم ترك الأمتعة دون مراقبة في أي وقت.}
+  expected:
+    contains: [unattended]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: Please do not leave your luggage unattended at any time.
+
+- id: ar-en-egyptian
+  tags: [ar-en, dialect]
+  # Egyptian colloquial, not Modern Standard Arabic.
+  vars: {source_lang: Arabic, target_lang: English, text: مش هقدر آجي النهارده، عندي شغل كتير.}
+  expected:
+    contains: [today, work]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: I won't be able to come today; I have a lot of work.
+
+- id: ar-en-gulf
+  tags: [ar-en, dialect]
+  # Gulf colloquial.
+  vars: {source_lang: Arabic, target_lang: English, text: وش رايك نروح المطعم الجديد بكرة؟}
+  expected:
+    contains: [restaurant, tomorrow]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: What do you think about going to the new restaurant tomorrow?
+
+- id: ar-en-place-names
+  tags: [ar-en, names]
+  # عمّان (Amman, Jordan) and عُمان (Oman) differ only in diacritics, which most Arabic
+  # text leaves out. "A delegation arrived in ..." still makes the city the reading.
+  vars: {source_lang: Arabic, target_lang: English, text: وصل وفد من جامعة القاهرة إلى عمّان يوم الأحد.}
+  expected:
+    contains: [Cairo University, Amman, Sunday]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: A delegation from Cairo University arrived in Amman on Sunday.
+
+- id: ar-en-weather
+  tags: [ar-en, names]
+  vars: {source_lang: Arabic, target_lang: English, text: من المتوقع هطول أمطار غزيرة على الرياض مساء الخميس.}
+  expected:
+    contains: [Riyadh, Thursday]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: Heavy rain is expected in Riyadh on Thursday evening.
+
+- id: ar-en-announcement
+  tags: [ar-en, formal]
+  vars: {source_lang: Arabic, target_lang: English, text: يسعدنا الإعلان عن افتتاح فرعنا الجديد في دبي.}
+  expected:
+    contains: [branch, Dubai]
+    leftover_script: "[\u0600-\u06FF]"
+    reference: We are pleased to announce the opening of our new branch in Dubai.
