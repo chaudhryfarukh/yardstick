@@ -128,7 +128,7 @@ Persian digits and separators to ASCII). Numbers are read with either decimal ma
 ```mermaid
 flowchart TD
     suite["suite.yaml + cases"] --> runner["runner: render all prompts, then fan out"]
-    runner --> limit["one concurrency limit for model and judge calls"]
+    runner --> limit["one concurrency limit, judge calls served first"]
     limit --> cache[("response cache")]
     cache -- miss --> providers
     subgraph providers [providers]
@@ -301,6 +301,14 @@ loop that would multiply attempts.
 fail every call the same way, so it aborts the run at once instead of spending through
 the suite. A call that still fails after retries becomes an errored sample, excluded from
 scores and shown in the report.
+
+**Judge calls jump the queue.** Model and judge calls share one concurrency limit, so a
+suite's `concurrency` is what the provider sees. Every model call is queued at the start,
+and judge calls only exist once an answer is in, so with a first-come queue no sample
+finished until nearly every answer had arrived: in an interrupted 6-second run of the
+extraction example, 2 samples had finished. Waiting judge calls now go first, and the
+same interrupted run had finished 11. That is what makes the progress bar, the sample
+stream and `--resume` worth having.
 
 **Refusal fallbacks are off by default.** Anthropic's server-side fallback answers a
 refused request with a different model. In an application that is what you want; in an

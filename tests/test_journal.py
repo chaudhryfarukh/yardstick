@@ -100,8 +100,7 @@ async def test_a_crashed_run_resumes_without_calling_providers_again(suite_path,
     suite = load_suite(suite_path)
     path = tmp_path / "run.jsonl"
     fatal = ProviderError("HTTP 401: key revoked", status=401, fatal=True)
-    # Model calls queue ahead of judge calls, so after 36 calls all 24 answers are in and
-    # 12 samples have been judged: those are the ones that finished.
+    # The key stops working after 36 calls, part way through the run.
     with (
         pytest.raises(ProviderError, match="key revoked"),
         SampleJournal(path) as journal,
