@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "YOUR_NAME" }]
+authors = [{ name = "Chaudhry Farukh" }]
 keywords = ["llm", "evaluation", "evals", "prompt-engineering", "llm-as-judge", "statistics"]
 classifiers = [
   "Programming Language :: Python :: 3.12",
