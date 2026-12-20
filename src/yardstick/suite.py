@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError,
 
 from yardstick.errors import SuiteError, describe
 from yardstick.scorers import Scorer
-from yardstick.spec import Case, ModelSpec
+from yardstick.spec import Case, ModelSpec, Thresholds
 from yardstick.stats import IntervalMethod
 
 # StrictUndefined: a typo in a variable name should stop the run, not send the model a
@@ -47,6 +47,7 @@ class Suite(BaseModel):
     seed: int = 0
     # How score intervals are computed; `auto` is t below 30 cases, BCa from there on.
     interval: IntervalMethod = "auto"
+    thresholds: Thresholds | None = None
     scorers: list[Scorer] = Field(min_length=1)
     cases: list[Case] = Field(min_length=1)
     fake: FakeSpec | None = None
@@ -91,6 +92,10 @@ class Suite(BaseModel):
 
     def params_for(self, model: ModelSpec) -> dict[str, Any]:
         return {**self.params, **model.params}
+
+    def thresholds_for(self, label: str) -> Thresholds | None:
+        model = next(m for m in self.models if m.label == label)
+        return model.thresholds or self.thresholds
 
     def render(self, case: Case) -> tuple[str | None, str]:
         """(system, user) prompts for one case."""

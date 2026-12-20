@@ -33,6 +33,18 @@ def test_run_options_override_the_suite(suite_path, tmp_path):
     assert run.repeats == 2
 
 
+def test_run_exits_1_when_a_model_misses_a_threshold(suite_path, tmp_path):
+    text = suite_path.read_text(encoding="utf-8") + "thresholds: {score: 0.99}\n"
+    suite_path.write_text(text, encoding="utf-8")
+    result = runner.invoke(
+        app, ["run", str(suite_path), "-o", str(tmp_path / "run.json"), "--cache", "off"]
+    )
+    assert result.exit_code == 1, result.output
+    assert "threshold missed: shaky: score" in result.stdout
+    assert "steady:" not in result.stdout
+    assert (tmp_path / "run.json").exists()  # the run file is written either way
+
+
 def test_bad_suite_exits_2_with_a_message(tmp_path):
     bad = tmp_path / "bad.yaml"
     bad.write_text("name: x\n", encoding="utf-8")
