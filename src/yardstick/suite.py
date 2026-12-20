@@ -50,6 +50,7 @@ class Suite(BaseModel):
     pricing: str | None = None
 
     _base_dir: Path = PrivateAttr(default_factory=Path.cwd)
+    _path: Path | None = PrivateAttr(default=None)
     _source_hash: str = PrivateAttr(default="")
     _system: jinja2.Template | None = PrivateAttr(default=None)
     _template: jinja2.Template | None = PrivateAttr(default=None)
@@ -73,6 +74,10 @@ class Suite(BaseModel):
     @property
     def base_dir(self) -> Path:
         return self._base_dir
+
+    @property
+    def path(self) -> Path | None:
+        return self._path
 
     @property
     def source_hash(self) -> str:
@@ -148,5 +153,6 @@ def load_suite(path: Path) -> Suite:
     except ValidationError as exc:
         raise SuiteError(f"{path} is not a valid suite:\n{_format_errors(exc)}") from exc
     suite._base_dir = path.parent.resolve()
+    suite._path = path
     suite._source_hash = digest.hexdigest()[:16]
     return suite
