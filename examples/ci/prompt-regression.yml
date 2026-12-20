@@ -1,0 +1,88 @@
+# Gate pull requests that touch prompts on a paired comparison against the base branch.
+#
+# Copy to .github/workflows/ in the repository that holds your prompts and suites, and
+# set SUITE to your suite file. Needs an ANTHROPIC_API_KEY repository secret (and any
+# other keys your suite's models use).
+#
+# What it does: runs the suite as it is on the base branch and as it is in the PR, both
+# in this job so they share a model, region and time window, then fails the check when
+# `yardstick compare` finds a statistically significant regression. The HTML report is
+# uploaded either way.
+#
+# A suite that is new in the PR has no baseline: the base-branch step fails, and the
+# first PR that adds a suite should be merged on review rather than on this check.
+#
+# Cost: both runs call the models. The response cache is keyed on model, prompt and
+# parameters, so a base-branch run that has been seen before is replayed for free, and
+# re-running a failed job only pays for what changed.
+name: prompt-regression
+
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "evals/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prompt-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  SUITE: evals/translation.yaml
+  YARDSTICK_CACHE_DIR: .yardstick-cache
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install yardstick
+        # Pin to a tag or commit you have reviewed.
+        run: pip install "yardstick @ git+https://github.com/OWNER/yardstick@v0.1.0"
+
+      - name: Restore response cache
+        uses: actions/cache@v4
+        with:
+          path: .yardstick-cache
+          key: yardstick-${{ hashFiles('evals/**', 'prompts/**') }}
+          restore-keys: yardstick-
+
+      - name: Check out the base branch alongside
+        run: git worktree add ../base "${{ github.event.pull_request.base.sha }}"
+
+      - name: Run the suite on the base branch
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: yardstick --log-json run "../base/$SUITE" -o runs/base.json
+
+      - name: Run the suite on this PR
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: yardstick --log-json run "$SUITE" -o runs/head.json
+
+      - name: Write the report
+        if: ${{ !cancelled() && hashFiles('runs/head.json') != '' }}
+        run: yardstick report runs/head.json --baseline runs/base.json -o runs/report.html
+
+      - name: Compare (fails on a significant regression)
+        # --min-effect keeps a tiny but significant drop on a large suite from blocking.
+        run: yardstick compare runs/base.json runs/head.json --min-effect 0.02 --json runs/compare.json
+
+      - name: Upload report and run files
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: prompt-regression-report
+          path: runs/
+          retention-days: 30
