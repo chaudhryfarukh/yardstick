@@ -155,6 +155,15 @@ sample is also appended to a JSON Lines file the moment it is scored (a header l
 then one sample per line, flushed as written), so a long run can be watched or consumed
 before it ends.
 
+If a run dies (a crash, Ctrl-C, a key revoked halfway), run the same command again with
+`--resume`. Samples in the stream that finished without an error are kept as they are:
+no provider call, no judge call, no sandbox run. Only the rest are run, errored samples
+included, since the usual reason to resume is an outage. A torn last line is dropped. The
+stream's header must match the new run, so a changed suite, model list, parameter or
+repeat count is refused instead of being mixed into one result. The response cache
+already makes a rerun cheap; resuming also skips the scoring and works with
+`--cache off`.
+
 ## Methodology
 
 **The case is the unit.** Repeats of one case share its difficulty, so they are not
@@ -356,7 +365,7 @@ process group. Which limits the OS accepted is recorded with each result.
 
 | Command | Does |
 |---|---|
-| `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE] [--jsonl FILE]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
+| `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE] [--jsonl FILE [--resume]]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
 | `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--interval M] [--explain N] [--json FILE]` | paired comparison and the N worst per-case changes; exits 1 on a significant regression |
 | `yardstick report RUN [--baseline RUN] [-o FILE]` | writes a self-contained HTML report |
 | `yardstick -v` / `--log-json` | info logs, or JSON lines on stderr for CI |

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from yardstick import __version__
 from yardstick.cache import ResponseCache, cached_complete
 from yardstick.errors import ProviderError, SuiteError, YardstickError
-from yardstick.journal import JournalHeader, SampleJournal
+from yardstick.journal import JournalHeader, SampleJournal, SampleKey
 from yardstick.pricing import Price
 from yardstick.providers import Completion, Provider, Request, build_provider
 from yardstick.providers.fake import FakeScript
@@ -85,6 +85,8 @@ async def run_suite(
     on_sample: Callable[[Sample], None] | None = None,
     provider_factory: ProviderFactory = build_provider,
 ) -> RunResult:
+    """Run every selected model x case x repeat. `on_sample` is called once per sample,
+    first for any restored from a resumed journal, then as each new one finishes."""
     options = options or RunOptions()
     models, judge_spec = _select(suite, options)
     repeats = options.repeats or suite.repeats
@@ -95,8 +97,9 @@ async def run_suite(
     model_infos = [_info(m, suite.params_for(m)) for m in models]
     judge_info = _info(judge_spec, judge_spec.params) if judge_spec else None
     started = datetime.now(UTC)
+    restored: dict[SampleKey, Sample] = {}
     if options.journal is not None:
-        options.journal.start(
+        restored, started = options.journal.start(
             JournalHeader(
                 yardstick_version=__version__,
                 suite=suite.name,
@@ -192,13 +195,16 @@ async def run_suite(
         return sample
 
     try:
+        plan = [(spec, case, r) for spec in models for case in suite.cases for r in range(repeats)]
+        if on_sample is not None:
+            for sample in restored.values():
+                on_sample(sample)
         async with asyncio.TaskGroup() as group:
-            tasks = [
-                group.create_task(one(spec, case, r))
-                for spec in models
-                for case in suite.cases
-                for r in range(repeats)
-            ]
+            tasks = {
+                (spec.label, case.id, r): group.create_task(one(spec, case, r))
+                for spec, case, r in plan
+                if (spec.label, case.id, r) not in restored
+            }
     except ExceptionGroup as eg:
         # A fatal provider error or a cache miss in replay mode stops the run. Surface
         # that one error rather than a group of identical ones; anything else is a bug
@@ -227,7 +233,10 @@ async def run_suite(
         judge=judge_info,
         scorers=[ScorerInfo(name=s.name, type=s.type, weight=s.weight) for s in suite.scorers],
         cases=[CaseInfo(id=c.id, tags=c.tags) for c in suite.cases],
-        samples=[t.result() for t in tasks],
+        samples=[
+            restored[key] if key in restored else tasks[key].result()
+            for key in ((spec.label, case.id, r) for spec, case, r in plan)
+        ],
         pricing={
             m.model: options.pricing[m.model]
             for m in [*models, *([judge_spec] if judge_spec else [])]

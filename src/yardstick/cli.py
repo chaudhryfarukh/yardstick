@@ -100,7 +100,10 @@ def _user_errors() -> Iterator[None]:
         err.print(f"[bold red]error:[/] {exc}", highlight=False)
         raise typer.Exit(EXIT_ERROR) from None
     except KeyboardInterrupt:
-        err.print("interrupted; finished calls are in the cache, so a re-run resumes cheaply")
+        err.print(
+            "interrupted; finished calls are in the cache, and a run with --jsonl continues "
+            "with --resume"
+        )
         raise typer.Exit(EXIT_INTERRUPTED) from None
 
 
@@ -206,9 +209,15 @@ def run(
     jsonl: Annotated[
         Path | None, typer.Option(help="Also stream each sample to this JSON Lines file")
     ] = None,
+    resume: Annotated[
+        bool, typer.Option("--resume", help="Keep the samples already in --jsonl, run the rest")
+    ] = False,
 ) -> None:
     """Run a suite and write a run file."""
-    stream = SampleJournal(jsonl) if jsonl else nullcontext()
+    if resume and jsonl is None:
+        err.print("[bold red]error:[/] --resume needs --jsonl FILE: the stream to resume from")
+        raise typer.Exit(EXIT_ERROR)
+    stream = SampleJournal(jsonl, resume=resume) if jsonl else nullcontext()
     with _user_errors(), stream as journal:
         mode: CacheMode = cache.value
         suite = load_suite(suite_path)
@@ -257,6 +266,10 @@ def run(
             out.print(f"{options.cache.hits} responses replayed from cache")
         out.print(f"wrote {path}", highlight=False)
         if journal is not None:
+            if journal.dropped_tail:
+                out.print("dropped a torn last line from the stream", highlight=False)
+            if journal.restored:
+                out.print(f"{journal.restored} samples kept from the stream, not re-run")
             out.print(f"samples streamed to {journal.path}", highlight=False)
 
 
