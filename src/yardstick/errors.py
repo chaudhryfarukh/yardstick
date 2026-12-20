@@ -1,5 +1,7 @@
 """Error types. Anything deriving from YardstickError is shown to the user without a traceback."""
 
+from pydantic import ValidationError
+
 
 class YardstickError(Exception):
     pass
@@ -39,3 +41,12 @@ class ProviderError(YardstickError):
 
 class CacheMissError(YardstickError):
     """Raised in cache-only mode when a response was never recorded."""
+
+
+def describe(exc: ValidationError) -> str:
+    """One indented line per problem, with its location; no pydantic boilerplate."""
+    lines = []
+    for error in exc.errors(include_url=False):
+        where = ".".join(str(part) for part in error["loc"]) or "(top level)"
+        lines.append(f"  {where}: {error['msg']}")
+    return "\n".join(lines)
