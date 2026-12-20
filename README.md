@@ -57,6 +57,10 @@ yardstick compare runs/v1.json runs/v2.json    # exit code 1: haiku regressed
 yardstick report runs/v2.json --baseline runs/v1.json -o runs/report.html
 ```
 
+`examples/safety` measures refusals both ways: haiku is scripted to refuse harmless
+requests that sound alarming and misses the suite's pass-rate threshold (exit code 1),
+sonnet to write fake reviews it should decline.
+
 Against real models, drop `--fake`. Anthropic models use the official SDK, which picks
 up your credentials:
 
@@ -440,7 +444,7 @@ src/yardstick/
   summary.py      per-model and per-case summaries
   compare.py      paired comparison of two runs
   report/         HTML template and SVG charts
-examples/         translation (Arabic-English), extraction, coding, ci
+examples/         translation (Arabic-English), extraction, coding, safety, ci
 ```
 
 ## Development
