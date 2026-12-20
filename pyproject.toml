@@ -43,6 +43,9 @@ dev = [
 [project.scripts]
 yardstick = "yardstick.cli:app"
 
+[project.entry-points.pytest11]
+yardstick = "yardstick.pytest_plugin"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/yardstick"]
 

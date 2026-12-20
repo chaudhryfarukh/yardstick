@@ -126,6 +126,26 @@ diacritics and tatweel, unifies alef forms, ى/ي and ة/ه) and `digits` (Arabi
 Persian digits and separators to ASCII). Numbers are read with either decimal mark, so
 `1.234,50` and `1,234.50` are both 1234.5.
 
+## Inside a pytest suite
+
+Installing yardstick registers a pytest plugin, so evals can run with the tests they
+guard. `pytest --yardstick evals/extraction.yaml` adds one test per model in the suite,
+which fails when the model misses the suite's `thresholds` (`--yardstick-fake` answers
+offline). For anything else, mark a test and assert on the result:
+
+```python
+@pytest.mark.yardstick("extraction.yaml", models=["sonnet"])   # relative to this file
+def test_extraction_holds_up(yardstick_run):
+    sonnet = yardstick_run.summary("sonnet")
+    assert sonnet.pass_rate.low >= 0.8
+    assert "no-due-date" not in sonnet.flaky_cases
+    yardstick_run.assert_thresholds()
+```
+
+Each suite runs once per session however many tests use it, through the response cache.
+The plugin imports nothing from yardstick until a suite is asked for, so it costs other
+test sessions nothing.
+
 ## How it fits together
 
 ```mermaid

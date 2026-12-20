@@ -6,6 +6,8 @@ import pytest
 from yardstick.scorers.base import BaseScorer, ScoreResult, ScoringContext
 from yardstick.spec import Case
 
+pytest_plugins = ["pytester"]
+
 
 def make_ctx(
     expected: dict[str, Any] | None = None,
