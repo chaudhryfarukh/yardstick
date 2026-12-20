@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: pytest
+
+  # Every example suite, offline against its fake script, end to end through compare and
+  # report. The translation comparison is scripted to regress, so compare must exit 1.
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install .
+      - run: make examples BIN=
+      - name: compare flags the scripted regression
+        run: |
+          set +e
+          yardstick compare runs/translation-v1.json runs/translation-v2.json
+          test $? -eq 1
+      - run: yardstick report runs/translation-v2.json --baseline runs/translation-v1.json -o runs/report.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: example-runs
+          path: runs/
+          retention-days: 7
