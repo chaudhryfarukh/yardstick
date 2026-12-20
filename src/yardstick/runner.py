@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from yardstick import __version__
 from yardstick.cache import ResponseCache, cached_complete
 from yardstick.errors import ProviderError, SuiteError, YardstickError
+from yardstick.journal import JournalHeader, SampleJournal
 from yardstick.pricing import Price
 from yardstick.providers import Completion, Provider, Request, build_provider
 from yardstick.providers.fake import FakeScript
@@ -41,6 +42,8 @@ class RunOptions:
     fake: bool = False
     cache: ResponseCache | None = None
     pricing: dict[str, Price] = field(default_factory=dict)
+    # Streams every sample as it finishes; the caller opens and closes it.
+    journal: SampleJournal | None = None
 
 
 def _info(spec: ModelSpec, params: dict[str, object]) -> ModelInfo:
@@ -88,6 +91,22 @@ async def run_suite(
 
     # Render every prompt before the first call, so a template error costs nothing.
     prompts = {case.id: suite.render(case) for case in suite.cases}
+
+    model_infos = [_info(m, suite.params_for(m)) for m in models]
+    judge_info = _info(judge_spec, judge_spec.params) if judge_spec else None
+    started = datetime.now(UTC)
+    if options.journal is not None:
+        options.journal.start(
+            JournalHeader(
+                yardstick_version=__version__,
+                suite=suite.name,
+                suite_hash=suite.source_hash,
+                started_at=started,
+                repeats=repeats,
+                models=model_infos,
+                judge=judge_info,
+            )
+        )
 
     uses_fake = any(m.provider == "fake" for m in [*models, *([judge_spec] if judge_spec else [])])
     script = None
@@ -166,11 +185,12 @@ async def run_suite(
                 score=score,
                 passed=passed,
             )
+        if options.journal is not None:
+            options.journal.write(sample)
         if on_sample is not None:
             on_sample(sample)
         return sample
 
-    started = datetime.now(UTC)
     try:
         async with asyncio.TaskGroup() as group:
             tasks = [
@@ -203,8 +223,8 @@ async def run_suite(
         repeats=repeats,
         seed=suite.seed,
         interval=suite.interval,
-        models=[_info(m, suite.params_for(m)) for m in models],
-        judge=_info(judge_spec, judge_spec.params) if judge_spec else None,
+        models=model_infos,
+        judge=judge_info,
         scorers=[ScorerInfo(name=s.name, type=s.type, weight=s.weight) for s in suite.scorers],
         cases=[CaseInfo(id=c.id, tags=c.tags) for c in suite.cases],
         samples=[t.result() for t in tasks],

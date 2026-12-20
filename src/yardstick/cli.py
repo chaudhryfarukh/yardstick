@@ -11,7 +11,7 @@ import json
 import logging
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -27,6 +27,7 @@ from yardstick import __version__
 from yardstick.cache import CacheMode, ResponseCache
 from yardstick.compare import Comparison, compare_runs
 from yardstick.errors import YardstickError
+from yardstick.journal import SampleJournal
 from yardstick.pricing import load_pricing
 from yardstick.report import render_report
 from yardstick.results import load_run, save_run
@@ -202,9 +203,13 @@ def run(
         Path, typer.Option(envvar="YARDSTICK_CACHE_DIR", help="Response cache directory")
     ] = Path(".yardstick-cache"),
     pricing: Annotated[Path | None, typer.Option(help="Extra pricing YAML")] = None,
+    jsonl: Annotated[
+        Path | None, typer.Option(help="Also stream each sample to this JSON Lines file")
+    ] = None,
 ) -> None:
     """Run a suite and write a run file."""
-    with _user_errors():
+    stream = SampleJournal(jsonl) if jsonl else nullcontext()
+    with _user_errors(), stream as journal:
         mode: CacheMode = cache.value
         suite = load_suite(suite_path)
         prices = load_pricing(suite.resolve(suite.pricing) if suite.pricing else None, pricing)
@@ -215,6 +220,7 @@ def run(
             fake=fake,
             cache=None if mode == "off" else ResponseCache(cache_dir, mode),
             pricing=prices,
+            journal=journal,
         )
         n_models = len(model) if model else len(suite.models)
         total = n_models * len(suite.cases) * (repeats or suite.repeats)
@@ -250,6 +256,8 @@ def run(
         if options.cache is not None and options.cache.hits:
             out.print(f"{options.cache.hits} responses replayed from cache")
         out.print(f"wrote {path}", highlight=False)
+        if journal is not None:
+            out.print(f"samples streamed to {journal.path}", highlight=False)
 
 
 def _comparison_table(comparison: Comparison) -> Table:
