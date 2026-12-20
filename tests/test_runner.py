@@ -1,5 +1,4 @@
 import asyncio
-import textwrap
 
 import pytest
 
@@ -11,56 +10,6 @@ from yardstick.results import Sample, load_run, save_run
 from yardstick.runner import RunOptions, run_suite
 from yardstick.suite import load_suite
 from yardstick.summary import summarize
-
-SUITE = """
-name: arithmetic
-prompt:
-  system: Answer with a number only.
-  template: "What is {{ a }} + {{ b }}?"
-models:
-  - id: steady
-    provider: fake
-    model: claude-sonnet-5-5
-  - id: shaky
-    provider: fake
-    model: shaky-model
-judge:
-  provider: fake
-  model: claude-haiku-5-5
-repeats: 4
-concurrency: 3
-fake:
-  responses: fake.yaml
-scorers:
-  - type: numeric
-    weight: 3
-  - type: judge
-    rubric: Is the arithmetic right?
-cases:
-  - {id: small, vars: {a: 2, b: 2}, expected: {value: 4, reference: "4"}}
-  - {id: large, vars: {a: 1200, b: 34}, expected: {value: 1234, reference: "1234"}}
-  - {id: neg, vars: {a: -5, b: 3}, expected: {value: -2, reference: "-2"}}
-"""
-
-FAKE = """
-judge: {noise: 0, position_bias: 0}
-rules:
-  - match: "2 + 2"
-    responses: [{text: "4"}]
-  - match: "1200 + 34"
-    responses:
-      - {text: "1234"}
-      - {text: "1243", models: [shaky-model]}
-  - match: "-5 + 3"
-    responses: [{text: "-2"}]
-"""
-
-
-@pytest.fixture
-def suite_path(tmp_path):
-    (tmp_path / "suite.yaml").write_text(textwrap.dedent(SUITE), encoding="utf-8")
-    (tmp_path / "fake.yaml").write_text(textwrap.dedent(FAKE), encoding="utf-8")
-    return tmp_path / "suite.yaml"
 
 
 async def test_end_to_end_with_the_fake_provider(suite_path, tmp_path):
