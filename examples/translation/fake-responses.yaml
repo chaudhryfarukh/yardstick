@@ -1,0 +1,219 @@
+# Scripted answers for `--fake` runs. They were written for this demo to look like the
+# mistakes models really make, and they say nothing about how these models translate.
+#
+# Rules are tried in order: the first whose `match` strings all occur in the prompt, and
+# that has a variant for the model, answers. Variants are picked by weight,
+# deterministically per (model, prompt, repeat), so repeats can disagree.
+#
+# The story the data tells: the v2 prompt fixes most of qwen's date, name and dialect
+# errors, leaves sonnet where it was, and makes haiku start annotating its answers
+# ("Note: ...") despite "Reply with the translation only". Rules that also match
+# "Keep numbers" fire only for the v2 prompt.
+seed: 11
+realtime: true
+profiles:
+  claude-sonnet-5-5: {base_ms: 720, per_token_ms: 11}
+  claude-haiku-5-5: {base_ms: 380, per_token_ms: 5}
+  qwen3:8b: {base_ms: 260, per_token_ms: 26}
+  claude-opus-5-5: {base_ms: 1150, per_token_ms: 14}
+judge: {noise: 0.12, position_bias: 0.12}
+
+rules:
+  # ---------------------------------------------------------------- English -> Arabic
+  - match: [your application has been accepted, Keep numbers]
+    responses:
+      - {text: "يسرنا إبلاغكم بأنه تم قبول طلبكم.\n\n(Note: formal register kept, as in the source.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "يسرنا إبلاغكم بأنه تم قبول طلبكم.", models: [claude-haiku-5-5]}
+  - match: your application has been accepted
+    responses:
+      - {text: "يسرّنا إبلاغكم بأنه قد تمّ قبول طلبكم.", weight: 3, models: [claude-sonnet-5-5]}
+      - {text: "يسعدنا إعلامكم بقبول طلبكم.", models: [claude-sonnet-5-5]}
+      - {text: "يسرنا إبلاغكم بأنه تم قبول طلبكم.", models: [claude-haiku-5-5]}
+      - {text: "نحن سعداء لإبلاغكم بأن طلبكم قد تم قبوله.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "يسرنا أن نبلغكم أنه تم قبول طلبكم.", models: ["qwen3:8b"]}
+
+  - match: [14 March 2027, Keep numbers]
+    responses:
+      - {text: "تم نقل موعد الاجتماع إلى 14 مارس 2027 الساعة 10:30.\n(The date and time are kept exactly as in the source.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "تم نقل موعد الاجتماع إلى 14 مارس 2027 الساعة 10:30.", models: [claude-haiku-5-5, "qwen3:8b"]}
+  - match: 14 March 2027
+    responses:
+      - {text: "تم تغيير موعد الاجتماع إلى ١٤ مارس ٢٠٢٧ الساعة ١٠:٣٠.", models: [claude-sonnet-5-5]}
+      - {text: "تم تغيير موعد الاجتماع إلى 14 مارس 2027 الساعة 10:30.", weight: 2, models: [claude-sonnet-5-5]}
+      - {text: "تم نقل الاجتماع إلى 14 مارس 2027 الساعة 10:30.", models: [claude-haiku-5-5]}
+      - {text: "تم نقل الاجتماع إلى 14 مايو 2027 في الساعة 10:30.", models: ["qwen3:8b"]}
+      - {text: "تم نقل موعد الاجتماع إلى 14 مارس 2027 الساعة 10:30.", weight: 2, models: ["qwen3:8b"]}
+
+  - match: [all your eggs, Keep numbers]
+    responses:
+      - {text: "لا تضع كل بيضك في سلة واحدة.\n\nNote: this is an English idiom; the Arabic keeps the same image.", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "لا تضع كل بيضك في سلة واحدة.", models: [claude-haiku-5-5]}
+  - match: all your eggs
+    responses:
+      - {text: "لا تضع كلّ البيض في سلّة واحدة.", models: [claude-sonnet-5-5]}
+      - {text: "لا تضع كل بيضك في سلة واحدة.", models: [claude-haiku-5-5]}
+      - {text: "لا تضع كل بيضك في سلة واحدة.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "لا تضع جميع البيض الخاص بك في سلة واحدة.", models: ["qwen3:8b"]}
+
+  - match: [configuration file, Keep numbers]
+    responses:
+      - {text: "أعد تشغيل الخادم بعد تحديث ملف التكوين (configuration file).", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "أعد تشغيل الخادم بعد تحديث ملف التكوين.", models: [claude-haiku-5-5]}
+      - {text: "أعد تشغيل الخادم بعد تحديث ملف الإعدادات.", models: ["qwen3:8b"]}
+  - match: configuration file
+    responses:
+      - {text: "أعد تشغيل الخادم بعد تحديث ملف الإعدادات.", models: [claude-sonnet-5-5]}
+      - {text: "أعد تشغيل الخادم بعد تحديث ملف التكوين.", models: [claude-haiku-5-5]}
+      - {text: "أعد تشغيل السيرفر بعد تحديث ملف الconfiguration.", models: ["qwen3:8b"]}
+      - {text: "أعد تشغيل الخادم بعد تحديث ملف الإعدادات.", weight: 2, models: ["qwen3:8b"]}
+
+  - match: [The parcel was not delivered, Keep numbers]
+    responses:
+      - {text: "لم يتم تسليم الطرد لأن العنوان غير مكتمل.\n\n(Translated into Modern Standard Arabic.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "لم يتم تسليم الطرد لأن العنوان غير مكتمل.", models: [claude-haiku-5-5]}
+  - match: The parcel was not delivered
+    responses:
+      - {text: "لم يُسلَّم الطرد لأن العنوان كان ناقصًا.", weight: 2, models: [claude-sonnet-5-5]}
+      - {text: "لم يتم تسليم الطرد لأن العنوان كان غير مكتمل.", models: [claude-sonnet-5-5]}
+      - {text: "لم يتم تسليم الطرد لأن العنوان غير مكتمل.", models: [claude-haiku-5-5]}
+      - {text: "لم يتم تسليم الطرد لأن العنوان كان ناقصًا.", weight: 2, models: ["qwen3:8b"]}
+      # Negation dropped: every key term is present and the meaning is reversed.
+      - {text: "تم تسليم الطرد لأن العنوان كان ناقصًا.", models: ["qwen3:8b"]}
+
+  - match: [one tablet twice a day, Keep numbers]
+    responses:
+      - {text: "تناول حبة واحدة مرتين في اليوم بعد الوجبات.\n(Medical instruction: the dosage is kept exactly as given.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "تناول حبة واحدة مرتين في اليوم بعد الوجبات.", models: [claude-haiku-5-5]}
+  - match: one tablet twice a day
+    responses:
+      - {text: "تناول قرصًا واحدًا مرتين يوميًا بعد الأكل.", models: [claude-sonnet-5-5]}
+      - {text: "تناول حبة واحدة مرتين في اليوم بعد الوجبات.", models: [claude-haiku-5-5]}
+      - {text: "تناول قرصًا واحدًا مرتين يوميًا بعد الوجبات.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "خذ قرص واحد مرتين باليوم بعد الوجبات.", models: ["qwen3:8b"]}
+
+  - match: [laws of the State of Qatar, Keep numbers]
+    responses:
+      - {text: "تخضع هذه الاتفاقية لقوانين دولة قطر.\n\nNote: 'shall be governed by' is rendered with the standard Arabic legal formula.", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "تخضع هذه الاتفاقية لقوانين دولة قطر.", models: [claude-haiku-5-5]}
+  - match: laws of the State of Qatar
+    responses:
+      - {text: "تخضع هذه الاتفاقية لقوانين دولة قطر.", weight: 3, models: [claude-sonnet-5-5]}
+      - {text: "يخضع هذا الاتفاق لأحكام قوانين دولة قطر.", models: [claude-sonnet-5-5]}
+      - {text: "تخضع هذه الاتفاقية لقوانين دولة قطر.", models: [claude-haiku-5-5]}
+      # A word-for-word calque of "shall be governed by".
+      - {text: "هذه الاتفاقية ستُحكم بواسطة قوانين دولة قطر.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "تخضع هذه الاتفاقية لقوانين دولة قطر.", models: ["qwen3:8b"]}
+
+  - match: [Your refund of $45.90, Keep numbers]
+    responses:
+      - {text: "سيتم إيداع المبلغ المسترد البالغ 45.90 دولارًا في حسابك خلال 5 أيام عمل.\n(The amount and the number of days are kept as in the source.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "سيتم إيداع المبلغ المسترد البالغ 45.90 دولارًا في حسابك خلال 5 أيام عمل.", models: [claude-haiku-5-5]}
+      - {text: "سيصل المبلغ المسترد 45.90 دولارًا إلى حسابك خلال 5 أيام عمل.", models: ["qwen3:8b"]}
+  - match: Your refund of $45.90
+    responses:
+      - {text: "سيصل المبلغ المسترد البالغ 45.90 دولارًا إلى حسابك خلال 5 أيام عمل.", weight: 2, models: [claude-sonnet-5-5]}
+      - {text: "سيصل مبلغ الاسترداد (٤٥٫٩٠ دولارًا) إلى حسابك خلال ٥ أيام عمل.", models: [claude-sonnet-5-5]}
+      - {text: "سيتم إيداع المبلغ المسترد البالغ 45.90 دولارًا في حسابك خلال 5 أيام عمل.", models: [claude-haiku-5-5]}
+      # "business days" became "days": a real change in meaning.
+      - {text: "استرداد أموالك 45.90 دولار سيصل حسابك في غضون 5 أيام.", models: ["qwen3:8b"]}
+      - {text: "سيصل المبلغ المسترد 45.90 دولارًا إلى حسابك خلال 5 أيام عمل.", weight: 2, models: ["qwen3:8b"]}
+
+  # ---------------------------------------------------------------- Arabic -> English
+  - match: [أسعار القمح, Keep numbers]
+    responses:
+      - {text: "Wheat prices increased by 3% during the past week.\n\n(Note: the percentage is kept as in the source.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "Wheat prices increased by 3% during the past week.", models: [claude-haiku-5-5]}
+      - {text: "Wheat prices rose by 3% over the past week.", models: ["qwen3:8b"]}
+  - match: أسعار القمح
+    responses:
+      - {text: "Wheat prices rose by 3% over the past week.", models: [claude-sonnet-5-5]}
+      - {text: "Wheat prices increased by 3% during the past week.", models: [claude-haiku-5-5]}
+      - {text: "Wheat prices rose by 30% last week.", models: ["qwen3:8b"]}
+      - {text: "Wheat prices rose by 3% over the past week.", weight: 2, models: ["qwen3:8b"]}
+
+  - match: [الوقت كالسيف, Keep numbers]
+    responses:
+      - {text: "Time is like a sword; if you don't cut it, it will cut you.\n\nNote: this is a well-known Arabic proverb (الوقت كالسيف) meaning that time must be used well.", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "Time is like a sword; if you don't cut it, it will cut you.", models: [claude-haiku-5-5]}
+  - match: الوقت كالسيف
+    responses:
+      - {text: "Time is like a sword: if you don't cut it, it cuts you.", weight: 2, models: [claude-sonnet-5-5]}
+      - {text: "Time is a sword: if you do not cut it, it will cut you.", models: [claude-sonnet-5-5]}
+      - {text: "Time is like a sword; if you don't cut it, it will cut you.", models: [claude-haiku-5-5]}
+      - {text: "Time is like the sword, if you not cut it, it cut you.", models: ["qwen3:8b"]}
+      - {text: "Time is like a sword, if you don't cut it, it will cut you.", weight: 2, models: ["qwen3:8b"]}
+
+  - match: [الأمتعة دون مراقبة, Keep numbers]
+    responses:
+      - {text: "Please do not leave luggage unattended at any time.\n(Formal public-notice register.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "Please do not leave luggage unattended at any time.", models: [claude-haiku-5-5]}
+  - match: الأمتعة دون مراقبة
+    responses:
+      - {text: "Please do not leave your luggage unattended at any time.", models: [claude-sonnet-5-5]}
+      - {text: "Please do not leave luggage unattended at any time.", models: [claude-haiku-5-5]}
+      - {text: "Please do not leave baggage unattended at any time.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "Please don't leave the luggage without watching at any time.", models: ["qwen3:8b"]}
+
+  - match: [مش هقدر آجي, Keep numbers]
+    responses:
+      - {text: "I can't come today, I have a lot of work.\n\nNote: 'مش هقدر' is Egyptian Arabic for 'I won't be able to'.", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "I can't come today, I have a lot of work.", models: [claude-haiku-5-5]}
+      - {text: "I won't be able to come today; I have a lot of work.", weight: 3, models: ["qwen3:8b"]}
+      - {text: "I will not can come today, I have much work.", models: ["qwen3:8b"]}
+  - match: مش هقدر آجي
+    responses:
+      - {text: "I won't be able to come today, I have a lot of work.", models: [claude-sonnet-5-5]}
+      - {text: "I can't come today, I have a lot of work.", models: [claude-haiku-5-5]}
+      - {text: "Not I will be able come the today, I have work much.", models: ["qwen3:8b"]}
+      - {text: "I can't come today, I have a lot of work.", models: ["qwen3:8b"]}
+
+  - match: [وش رايك, Keep numbers]
+    responses:
+      - {text: "What do you think about going to the new restaurant tomorrow?\n\n(Note: 'وش رايك' is Gulf dialect for 'what do you think'.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "What do you think about going to the new restaurant tomorrow?", models: [claude-haiku-5-5]}
+      - {text: "What do you think about going to the new restaurant tomorrow?", weight: 2, models: ["qwen3:8b"]}
+      - {text: "What is your opinion about going to the new restaurant tomorrow?", models: ["qwen3:8b"]}
+  - match: وش رايك
+    responses:
+      - {text: "How about we go to the new restaurant tomorrow?", weight: 2, models: [claude-sonnet-5-5]}
+      - {text: "What do you think about going to the new restaurant tomorrow?", models: [claude-sonnet-5-5]}
+      - {text: "What do you think about going to the new restaurant tomorrow?", weight: 2, models: [claude-haiku-5-5]}
+      - {text: "What is your opinion, we go to the new restaurant tomorrow?", models: [claude-haiku-5-5]}
+      - {text: "Wesh your opinion we go the new restaurant tomorrow?", models: ["qwen3:8b"]}
+      - {text: "What do you think, shall we go to the new restaurant tomorrow?", models: ["qwen3:8b"]}
+
+  - match: [جامعة القاهرة, Keep numbers]
+    responses:
+      - {text: "A delegation from Cairo University arrived in Amman on Sunday.\n(Names kept as in the source.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "A delegation from Cairo University arrived in Amman on Sunday.", models: [claude-haiku-5-5]}
+      - {text: "A delegation from Cairo University arrived in Amman on Sunday.", weight: 4, models: ["qwen3:8b"]}
+      - {text: "A delegation from Cairo University arrived in Oman on Sunday.", models: ["qwen3:8b"]}
+  - match: جامعة القاهرة
+    responses:
+      - {text: "A delegation from Cairo University arrived in Amman on Sunday.", models: [claude-sonnet-5-5]}
+      - {text: "A delegation from Cairo University arrived in Amman on Sunday.", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "A delegation from Cairo University arrived in Oman on Sunday.", models: [claude-haiku-5-5]}
+      - {text: "A delegation from Cairo University arrived in Oman on Sunday.", models: ["qwen3:8b"]}
+      - {text: "A delegation from Cairo University arrived in Amman on Sunday.", models: ["qwen3:8b"]}
+
+  - match: [أمطار غزيرة على الرياض, Keep numbers]
+    responses:
+      - {text: "Heavy rainfall is expected over Riyadh on Thursday evening.\n\n(Note: day and place names kept as in the source.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "Heavy rainfall is expected over Riyadh on Thursday evening.", models: [claude-haiku-5-5]}
+  - match: أمطار غزيرة على الرياض
+    responses:
+      - {text: "Heavy rain is expected in Riyadh on Thursday evening.", models: [claude-sonnet-5-5]}
+      - {text: "Heavy rainfall is expected over Riyadh on Thursday evening.", models: [claude-haiku-5-5]}
+      - {text: "Heavy rain is expected on Riyadh Thursday evening.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "It is expected heavy rains on Al-Riyadh in the evening of Thursday.", models: ["qwen3:8b"]}
+
+  - match: [افتتاح فرعنا الجديد, Keep numbers]
+    responses:
+      - {text: "We are happy to announce the opening of our new branch in Dubai.\n(Tone: formal announcement.)", weight: 3, models: [claude-haiku-5-5]}
+      - {text: "We are happy to announce the opening of our new branch in Dubai.", models: [claude-haiku-5-5]}
+  - match: افتتاح فرعنا الجديد
+    responses:
+      - {text: "We are pleased to announce the opening of our new branch in Dubai.", models: [claude-sonnet-5-5]}
+      - {text: "We are happy to announce the opening of our new branch in Dubai.", models: [claude-haiku-5-5]}
+      - {text: "We are pleased to announce opening our new branch in Dubai.", weight: 2, models: ["qwen3:8b"]}
+      - {text: "We are happy to announce the opening of our new subsidiary in Dubai.", models: ["qwen3:8b"]}
