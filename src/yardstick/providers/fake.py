@@ -280,7 +280,8 @@ def _supported(
         return any(form in lowered for form in _date_forms(year, month, day))
     number = parse_number(value)
     if number is not None and re.fullmatch(r"\s*-?[\d.,٠-٩٫٬]+\s*", value):
-        return any(abs(number - n) < 0.005 for n in context_numbers)
+        # A quantity of one is usually implied ("Catering deposit: CAD 600"), not written.
+        return number == 1 or any(abs(number - n) < 0.005 for n in context_numbers)
     code = value.strip().upper()
     if code in _CURRENCY_HINTS:
         lowered = context.casefold()
@@ -305,8 +306,10 @@ _CURRENCY_HINTS: dict[str, tuple[str, ...]] = {
 
 
 def _ocr_fold(word: str) -> str:
-    # OCR confuses 0/o and 1/l/i; fold them so "N0RTHW1ND" supports "Northwind".
-    return word.translate(_OCR_TABLE)
+    # OCR confuses 0/o and 1/l/i; fold them so "N0RTHW1ND" supports "Northwind". A plural
+    # "s" is dropped too, so "chair" is supported by "chairs".
+    folded = word.translate(_OCR_TABLE)
+    return folded[:-1] if len(folded) > 3 and folded.endswith("s") else folded
 
 
 _OCR_TABLE = str.maketrans("01i", "oll")

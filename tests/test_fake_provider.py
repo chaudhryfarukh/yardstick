@@ -147,10 +147,10 @@ async def test_groundedness_heuristic_on_json_output():
 
 
 async def test_groundedness_heuristic_knows_symbols_ocr_and_arabic_dates():
-    context = "N0RTHW1ND SUPPLY C0.  Date: ٢٠٢٧/٠١/١٥  T0TAL £121.80"
+    context = "N0RTHW1ND SUPPLY C0.  Date: ٢٠٢٧/٠١/١٥  Office chairs  T0TAL £121.80"
     output = json.dumps(
         {"vendor": "Northwind Supply Co.", "date": "2027-01-15", "currency": "GBP",
-         "total": 121.8, "currency_guess": "EUR"}
+         "total": 121.8, "currency_guess": "EUR", "item": "Office chair", "qty": 1, "n": 2}
     )  # fmt: skip
     reply = await provider().complete(
         Request(model="j", prompt=groundedness_prompt(context, output), system=GROUNDEDNESS_SYSTEM)
@@ -162,4 +162,7 @@ async def test_groundedness_heuristic_knows_symbols_ocr_and_arabic_dates():
         "currency: GBP": True,
         "total: 121.8": True,
         "currency_guess: EUR": False,
+        "item: Office chair": True,
+        "qty: 1": True,
+        "n: 2": False,
     }
