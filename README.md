@@ -1,6 +1,6 @@
 # yardstick
 
-[![ci](https://github.com/OWNER/yardstick/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/yardstick/actions/workflows/ci.yml)
+[![ci](https://github.com/chaudhryfarukh/yardstick/actions/workflows/ci.yml/badge.svg)](https://github.com/chaudhryfarukh/yardstick/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
@@ -36,7 +36,7 @@ verdict flips when the answer order is swapped, and how well it agrees with itse
 ## Quickstart
 
 ```bash
-git clone https://github.com/OWNER/yardstick && cd yardstick
+git clone https://github.com/chaudhryfarukh/yardstick && cd yardstick
 make install                 # .venv with yardstick and the dev tools
 source .venv/bin/activate
 
