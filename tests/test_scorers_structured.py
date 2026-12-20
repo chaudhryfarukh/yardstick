@@ -40,6 +40,24 @@ def test_parse_number_handles_separators_and_arabic_digits():
     assert parse_number("no digits") is None
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Gesamtbetrag: 1.234,50 EUR", 1234.5),
+        ("1,234.50", 1234.5),
+        ("12,5 kg", 12.5),
+        ("1,250", 1250),
+        ("1.250", 1.25),
+        ("1.234.567", 1234567),
+        ("-0,75", -0.75),
+        ("total 750.", 750),
+        ("الإجمالي: ١٬٢٤٢٫٠٠ ريال", 1242),
+    ],
+)
+def test_parse_number_reads_either_decimal_mark(text, expected):
+    assert parse_number(text) == pytest.approx(expected)
+
+
 async def test_json_schema_valid_and_invalid():
     scorer = JsonSchema(type="json_schema", json_schema=SCHEMA)
     ok = await score(scorer, '{"vendor": "Acme", "total": 12.5}', make_ctx())
