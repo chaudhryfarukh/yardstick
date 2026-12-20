@@ -4,6 +4,7 @@ import pytest
 from tests.factories import make_run
 from yardstick.compare import compare_runs
 from yardstick.errors import RunFileError
+from yardstick.scorers import ScoreResult
 
 
 def scores(rng, n, base_level=0.8, noise=0.05):
@@ -70,6 +71,49 @@ def test_repeats_are_averaged_and_majority_voted_per_case():
     assert passes.newly_failing == ["a"]
     assert passes.newly_passing == []
     assert any("only 2 paired cases" in w for w in result.warnings)
+
+
+def _with_scorers(run, values):
+    """Give every sample two scorers, `format` and `judge`, with per-case values."""
+    for sample in run.samples:
+        fmt, judge = values[sample.case]
+        sample.scores = [
+            ScoreResult(scorer="format", value=fmt, passed=fmt >= 0.5),
+            ScoreResult(scorer="judge", value=judge, passed=judge >= 0.5),
+        ]
+        sample.score = (fmt + judge) / 2
+        sample.passed = fmt >= 0.5 and judge >= 0.5
+    return run
+
+
+def test_case_changes_explain_the_regression_worst_first():
+    base = _with_scorers(
+        make_run({"m": {"same": [1.0], "small": [1.0], "big": [1.0], "up": [0.0]}}),
+        {"same": (1.0, 1.0), "small": (1.0, 0.8), "big": (1.0, 1.0), "up": (0.0, 1.0)},
+    )
+    cand = _with_scorers(
+        make_run({"m": {"same": [1.0], "small": [1.0], "big": [1.0], "up": [1.0]}}),
+        {"same": (1.0, 1.0), "small": (1.0, 0.6), "big": (0.0, 0.9), "up": (1.0, 1.0)},
+    )
+    result = compare_runs(base, cand, resamples=500)
+    assert [c.case for c in result.changes] == ["big", "small", "up"]  # "same" did not move
+    big, small, up = result.changes
+    assert big.delta == pytest.approx(-0.55)
+    assert big.flip == "newly failing"
+    assert big.scorers == pytest.approx({"format": -1.0, "judge": -0.1})
+    assert list(big.scorers) == ["format", "judge"]
+    assert small.flip is None
+    assert small.candidate_passed
+    assert up.flip == "newly passing"
+    assert [c.case for c in result.drops("m")] == ["big", "small"]
+
+
+def test_flips_on_flaky_cases_are_marked():
+    base = make_run({"m": {"a": [1.0, 1.0, 0.0], "b": [1.0, 1.0, 1.0]}})
+    cand = make_run({"m": {"a": [1.0, 0.0, 0.0], "b": [0.0, 0.0, 0.0]}})
+    result = compare_runs(base, cand, resamples=500)
+    flaky = {c.case: c.flaky for c in result.changes}
+    assert flaky == {"a": True, "b": False}
 
 
 def test_only_shared_models_and_cases_are_compared():

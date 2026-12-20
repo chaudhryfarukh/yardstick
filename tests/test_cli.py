@@ -69,7 +69,10 @@ def test_compare_exit_codes(tmp_path):
     )
     assert bad.exit_code == 1
     assert "regression detected" in bad.stdout
-    assert "newly failing: c0, c1" in bad.stdout
+    assert "m: 12 cases worse, 0 better (the 5 largest drops)" in bad.stdout
+    assert bad.stdout.count("newly failing") == 5
+    quiet = runner.invoke(app, ["compare", str(base), str(regressed), "--explain", "0"])
+    assert "cases worse" not in quiet.stdout
     assert json.loads((tmp_path / "c.json").read_text(encoding="utf-8"))["metrics"][0]["regression"]
 
     improved = runner.invoke(app, ["compare", str(regressed), str(base)])

@@ -281,6 +281,37 @@ def _comparison_table(comparison: Comparison) -> Table:
     return table
 
 
+def _drops_table(comparison: Comparison, model: str, limit: int) -> Table | None:
+    drops = comparison.drops(model)
+    if not drops:
+        return None
+    better = sum(1 for c in comparison.changes if c.model == model and c not in drops)
+    shown = f"the {limit} largest drops" if len(drops) > limit else "largest drop first"
+    table = Table(
+        title=f"{model}: {len(drops)} cases worse, {better} better ({shown})",
+        title_justify="left",
+    )
+    numeric = ("base", "candidate", "change")
+    for name in ("case", *numeric, "verdict", "scorers that dropped"):
+        table.add_column(name, justify="right" if name in numeric else "left")
+    for change in drops[:limit]:
+        verdict: str = change.flip or (
+            "still passing" if change.candidate_passed else "still failing"
+        )
+        if change.flaky:
+            verdict += " (flaky)"
+        moved = [f"{name} {d:+.2f}" for name, d in change.scorers.items() if d < 0]
+        table.add_row(
+            change.case,
+            f"{change.base:.3f}",
+            f"{change.candidate:.3f}",
+            f"{change.delta:+.3f}",
+            f"[red]{verdict}[/]" if change.flip else verdict,
+            ", ".join(moved[:3]),
+        )
+    return table
+
+
 @app.command()
 def compare(
     base: Annotated[Path, typer.Argument(help="Run file for the baseline")],
@@ -297,6 +328,9 @@ def compare(
         IntervalChoice | None,
         typer.Option(help="Interval for the differences (default: the candidate run's)"),
     ] = None,
+    explain: Annotated[
+        int, typer.Option(min=0, help="Show this many of the worst per-case changes per model")
+    ] = 5,
 ) -> None:
     """Compare two runs. Exits 1 when a regression is statistically significant."""
     with _user_errors():
@@ -308,10 +342,11 @@ def compare(
         for warning in comparison.warnings:
             err.print(f"[yellow]warning:[/] {warning}", highlight=False)
         out.print(_comparison_table(comparison))
-        for m in comparison.metrics:
-            if m.newly_failing:
-                out.print(f"{m.model}: newly failing: {', '.join(m.newly_failing)}",
-                          highlight=False)  # fmt: skip
+        if explain:
+            for label in dict.fromkeys(m.model for m in comparison.metrics):
+                table = _drops_table(comparison, label, explain)
+                if table is not None:
+                    out.print(table)
         if json_out is not None:
             json_out.write_text(comparison.model_dump_json(indent=1), encoding="utf-8")
 

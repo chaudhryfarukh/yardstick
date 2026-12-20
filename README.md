@@ -184,8 +184,18 @@ from. For the score, the p-value is a sign-flip randomisation test (under no cha
 each per-case difference is equally likely to have either sign) and the interval is a
 paired bootstrap. For pass/fail, the p-value is an exact McNemar test, which looks only
 at cases that changed. p-values are Holm-adjusted across every model and metric in the
-comparison. A metric is a regression when its adjusted p is below `--alpha` (0.05) and
-the drop is larger than `--min-effect`.
+comparison. Holm assumes nothing about how the tests depend on each other, which
+matters because a model's score and pass-rate tests use the same cases. A metric is a
+regression when its adjusted p is below `--alpha` (0.05) and the drop is larger than
+`--min-effect`.
+
+**A verdict comes with its explanation.** `compare` lists, per model, the cases that got
+worse, largest drop first: the score before and after, whether the case stopped
+passing, whether it was flaky in either run (a flip there is weak evidence), and which
+scorers moved it ("adequacy -0.46, target_script -1.00"). The JSON output has every case
+that moved in either direction. These per-case changes are descriptive and deliberately
+not tested one by one: with 100 cases, a test per case at 0.05 flags about five of them
+when nothing changed but the sampling.
 
 "Not significant" means the data can't tell the change from noise, not that nothing
 changed: read the interval. `compare` warns when fewer than 10 cases are paired, when
@@ -344,7 +354,7 @@ process group. Which limits the OS accepted is recorded with each result.
 | Command | Does |
 |---|---|
 | `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
-| `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--interval M] [--json FILE]` | paired comparison; exits 1 on a significant regression |
+| `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--interval M] [--explain N] [--json FILE]` | paired comparison and the N worst per-case changes; exits 1 on a significant regression |
 | `yardstick report RUN [--baseline RUN] [-o FILE]` | writes a self-contained HTML report |
 | `yardstick -v` / `--log-json` | info logs, or JSON lines on stderr for CI |
 
