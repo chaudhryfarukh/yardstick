@@ -51,7 +51,8 @@ h3 { margin: 18px 0 6px; font-size: 14px; font-weight: 600; }
 table { border-collapse: collapse; width: 100%; }
 th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--grid); vertical-align: top; }
 th { color: var(--ink-2); font-weight: 500; font-size: 12px; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.num { white-space: nowrap; }
 code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ci { color: var(--ink-2); }
 .tag { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -198,7 +199,7 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
             <td class="cell err" title="{{ c.errors }} of {{ c.samples }} samples errored">error<small>{{ c.errors }}/{{ c.samples }}</small></td>
           {% else %}
             <td class="cell h{{ heat_level(c.score) }}" title="{{ case.id }} on {{ s.model }}: mean score {{ '%.3f'|format(c.score) }}, {{ c.passes }} of {{ c.scored }} repeats passed{{ ', flaky' if c.flaky }}{{ ', %d errored'|format(c.errors) if c.errors }}">
-              {{ "%.2f"|format(c.score) }}<small>{{ "&#9680; " | safe if c.flaky }}{{ c.passes }}/{{ c.scored }} pass</small>
+              {{ "%.2f"|format(c.score) }}<small>{{ c.passes }}/{{ c.scored }} pass{{ " · flaky" if c.flaky }}</small>
             </td>
           {% endif %}
         {% endfor %}
@@ -207,16 +208,16 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
     </tbody>
   </table>
   <p class="note">Cell shade and number: mean score over repeats (darker is higher). Second line: repeats that
-  passed. &#9680; marks a flaky case, one that both passed and failed across repeats of the same prompt.</p>
+  passed. A flaky case both passed and failed across repeats of the same prompt.</p>
 </section>
 
 {% if has_judge %}
 <section class="card">
   <h2>Judge reliability</h2>
   <table>
-    <thead><tr><th>Model judged</th><th class="num">Pairwise items</th><th class="num">Stable under order swap</th>
-      <th class="num">Flipped to 1st slot</th><th class="num">Flipped to 2nd slot</th>
-      <th class="num">Pointwise items (multi-sample)</th><th class="num">Self-agreement &alpha;</th><th class="num">All samples equal</th></tr></thead>
+    <thead><tr><th>Model judged</th><th class="num">Pairwise verdicts</th><th class="num">Same in both orders</th>
+      <th class="num">Always 1st slot</th><th class="num">Always 2nd slot</th><th class="num">Tie in one order</th>
+      <th class="num">Graded items</th><th class="num">Self-agreement &alpha;</th><th class="num">Identical grades</th></tr></thead>
     <tbody>
     {% for s in summaries %}
       {% set j = s.judge %}
@@ -226,6 +227,7 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
         <td class="num">{% if j.position_consistency is not none %}{{ "%.0f"|format(j.position_consistency * 100) }}%{% else %}-{% endif %}</td>
         <td class="num">{{ j.flips_to_first }}</td>
         <td class="num">{{ j.flips_to_second }}</td>
+        <td class="num">{{ j.flips_other }}</td>
         <td class="num">{{ j.pointwise_items }}</td>
         <td class="num">{% if j.pointwise_alpha is not none %}{{ "%.2f"|format(j.pointwise_alpha) }}{% else %}-{% endif %}</td>
         <td class="num">{% if j.pointwise_exact_agreement is not none %}{{ "%.0f"|format(j.pointwise_exact_agreement * 100) }}%{% else %}-{% endif %}</td>
@@ -234,9 +236,10 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
     </tbody>
   </table>
   <p class="note">Pairwise verdicts are collected in both orders. A verdict that changes with the order measures
-  position, not quality: it is scored as a tie and counted here, with the slot the judge favoured.
-  Self-agreement is Krippendorff's &alpha; (interval) over repeated pointwise gradings of the same output:
-  1 is perfect agreement, 0 is no better than chance. Judge: {% if run.judge %}<code>{{ run.judge.provider }}:{{ run.judge.model }}</code>{% else %}none{% endif %}.</p>
+  position, not quality: it is scored as a tie and counted here by the slot the judge favoured.
+  Self-agreement is Krippendorff's &alpha; (interval) over repeated gradings of the same output: 1 is perfect
+  agreement, 0 is no better than chance. &alpha; also falls when the graded outputs barely differ from each
+  other, even if most grades are identical, so read it next to the last column. Judge: {% if run.judge %}<code>{{ run.judge.provider }}:{{ run.judge.model }}</code>{% else %}none{% endif %}.</p>
 </section>
 {% endif %}
 

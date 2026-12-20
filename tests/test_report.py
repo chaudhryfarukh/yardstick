@@ -84,7 +84,7 @@ def test_comparison_section_appears_with_a_baseline(run):
 def test_flaky_cases_are_marked(run):
     html = _render(run)
     # alpha/c2 and beta/c3 both passed and failed across repeats.
-    assert html.count("<small>&#9680; ") == 2
+    assert html.count("pass · flaky") == 2
 
 
 def test_judge_section_only_when_a_judge_ran(run):
