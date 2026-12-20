@@ -7,7 +7,7 @@ from yardstick.errors import CacheMissError, ProviderError, SuiteError
 from yardstick.pricing import load_pricing
 from yardstick.providers.base import Completion
 from yardstick.results import Sample, load_run, save_run
-from yardstick.runner import RunOptions, run_suite
+from yardstick.runner import RunOptions, Slots, run_suite
 from yardstick.suite import load_suite
 from yardstick.summary import summarize
 
@@ -62,6 +62,80 @@ async def test_concurrency_limit_is_respected(suite_path):
     suite = load_suite(suite_path)
     await run_suite(suite, RunOptions(concurrency=3), provider_factory=lambda spec, **_: Slow())
     assert peak == 3
+
+
+async def test_slots_serve_judge_calls_before_waiting_model_calls():
+    slots = Slots(1)
+    order = []
+
+    async def use(name, priority):
+        async with slots(priority):
+            order.append(name)
+            await asyncio.sleep(0)
+
+    async with slots(1):
+        tasks = [asyncio.create_task(use(n, p)) for n, p in [("m1", 1), ("m2", 1), ("j", 0)]]
+        await asyncio.sleep(0)
+    await asyncio.gather(*tasks)
+    assert order == ["j", "m1", "m2"]
+
+
+async def test_slots_survive_cancelled_waiters():
+    slots = Slots(1)
+    async with slots(1):
+        waiting = asyncio.create_task(slots(1).__aenter__())
+        await asyncio.sleep(0)
+        waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)
+    # The cancelled waiter neither took the slot nor blocks the next caller.
+    async with asyncio.timeout(1), slots(1):
+        pass
+
+    entered = []
+
+    async def holder(name):
+        async with slots(1):
+            entered.append(name)
+
+    async with slots(1):
+        handed = asyncio.create_task(holder("handed"))
+        after = asyncio.create_task(holder("after"))
+        await asyncio.sleep(0)
+    handed.cancel()  # granted the slot on release, cancelled before it could run
+    await asyncio.gather(handed, after, return_exceptions=True)
+    assert entered == ["after"]
+    async with asyncio.timeout(1), slots(1):
+        pass
+
+
+async def test_samples_finish_while_answers_are_still_coming_in(suite_path):
+    calls = []
+
+    class Recording:
+        name = cache_identity = "r"
+        cacheable = False
+
+        async def complete(self, request):
+            is_model = request.system == "Answer with a number only."
+            calls.append("model" if is_model else "judge")
+            await asyncio.sleep(0.001)
+            if is_model:
+                return Completion("4", 1, 1, 0.1)
+            return Completion('{"reasoning": "ok", "score": 5}', 1, 1, 0.1)
+
+        async def aclose(self):
+            pass
+
+    suite = load_suite(suite_path)
+    await run_suite(
+        suite,
+        RunOptions(models=["steady"], concurrency=1),
+        provider_factory=lambda spec, **_: Recording(),
+    )
+    # Each judge call goes ahead of the model calls still waiting, instead of queueing
+    # behind all twelve of them. With one slot, a judge call is enqueued while the next
+    # model call holds it, hence pairs.
+    assert calls == ["model", "model", "judge", "judge"] * 6
 
 
 async def test_transient_errors_are_recorded_per_sample(suite_path):

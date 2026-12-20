@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import heapq
+import itertools
 import logging
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -44,6 +47,50 @@ class RunOptions:
     pricing: dict[str, Price] = field(default_factory=dict)
     # Streams every sample as it finishes; the caller opens and closes it.
     journal: SampleJournal | None = None
+
+
+class Slots:
+    """A concurrency limit that serves waiting calls by priority, lowest first.
+
+    With a plain semaphore every model call is queued before the first judge call, since
+    all of them start at once and judge calls only exist once an answer is in. No sample
+    then finishes until nearly every answer has arrived: the progress bar stalls, the
+    sample stream stays empty, and an interrupted run has little to resume from. Judge
+    calls get priority 0 and model calls 1, so samples finish steadily.
+    """
+
+    def __init__(self, size: int) -> None:
+        self._free = size
+        self._order = itertools.count()
+        self._waiting: list[tuple[int, int, asyncio.Future[None]]] = []
+
+    @asynccontextmanager
+    async def __call__(self, priority: int) -> AsyncIterator[None]:
+        if self._free and not self._waiting:
+            self._free -= 1
+        else:
+            turn: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            heapq.heappush(self._waiting, (priority, next(self._order), turn))
+            try:
+                await turn
+            except asyncio.CancelledError:
+                # Cancelled after being handed the slot: pass it on instead of losing it.
+                # A turn cancelled while waiting is skipped by _release.
+                if turn.done() and not turn.cancelled():
+                    self._release()
+                raise
+        try:
+            yield
+        finally:
+            self._release()
+
+    def _release(self) -> None:
+        while self._waiting:
+            _, _, turn = heapq.heappop(self._waiting)
+            if not turn.done():
+                turn.set_result(None)
+                return
+        self._free += 1
 
 
 def _info(spec: ModelSpec, params: dict[str, object]) -> ModelInfo:
@@ -125,12 +172,12 @@ async def run_suite(
         await asyncio.gather(*(p.aclose() for p in providers.values()))
         raise
 
-    limit = asyncio.Semaphore(options.concurrency or suite.concurrency)
+    slots = Slots(options.concurrency or suite.concurrency)
     code_slots = asyncio.Semaphore(os.cpu_count() or 1)
     weights = {s.name: s.weight for s in suite.scorers}
 
-    async def call(provider: Provider, request: Request) -> tuple[Completion, bool]:
-        async with limit:
+    async def call(provider: Provider, request: Request, priority: int) -> tuple[Completion, bool]:
+        async with slots(priority):
             return await cached_complete(provider, request, options.cache)
 
     judge_fn: JudgeFn | None = None
@@ -142,7 +189,7 @@ async def run_suite(
                 model=judge_model, prompt=prompt, system=system, params=judge_params,
                 sample=sample,
             )  # fmt: skip
-            completion, _ = await call(judge_provider, request)
+            completion, _ = await call(judge_provider, request, 0)
             return completion
 
         judge_fn = judge
@@ -154,7 +201,7 @@ async def run_suite(
             sample=repeat,
         )  # fmt: skip
         try:
-            completion, cached = await call(providers[spec.label], request)
+            completion, cached = await call(providers[spec.label], request, 1)
         except ProviderError as exc:
             if exc.fatal:
                 raise
