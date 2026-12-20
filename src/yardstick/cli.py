@@ -408,13 +408,13 @@ def report(
     """Write a single self-contained HTML report for a run."""
     with _user_errors():
         result = load_run(run_path)
-        comparison = None
-        if baseline is not None:
-            comparison = compare_runs(load_run(baseline), result)
+        base_run = load_run(baseline) if baseline is not None else None
+        comparison = compare_runs(base_run, result) if base_run is not None else None
         html = render_report(
             result,
             summarize(result, seed=result.seed),
             comparison,
+            baseline=base_run,
             baseline_label=baseline.name if baseline else None,
         )
         path = output or run_path.with_suffix(".html")

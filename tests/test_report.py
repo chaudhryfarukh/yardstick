@@ -8,6 +8,7 @@ from yardstick.cli import app
 from yardstick.compare import compare_runs
 from yardstick.report import render_report
 from yardstick.report.charts import IntervalRow, heat_level, interval_chart, nice_ticks
+from yardstick.report.diff import flipped_cases, word_diff
 from yardstick.results import save_run
 from yardstick.scorers import ScoreResult
 from yardstick.summary import summarize
@@ -17,7 +18,13 @@ runner = CliRunner()
 
 def _render(run, baseline=None):
     comparison = compare_runs(baseline, run, resamples=500) if baseline else None
-    return render_report(run, summarize(run, resamples=500), comparison, baseline_label="base.json")
+    return render_report(
+        run,
+        summarize(run, resamples=500),
+        comparison,
+        baseline=baseline,
+        baseline_label="base.json",
+    )
 
 
 @pytest.fixture
@@ -83,6 +90,78 @@ def test_comparison_section_appears_with_a_baseline(run):
     html = _render(run, baseline=make_run({"alpha": {"c1": [1.0], "c2": [1.0], "c3": [1.0]}}))
     assert "Change from baseline" in html
     assert "vs base.json" in html
+
+
+def _flip_runs():
+    base = make_run({"alpha": {"c1": [1.0, 1.0], "c2": [0.0, 0.0], "c3": [1.0, 1.0]}})
+    new = make_run({"alpha": {"c1": [0.0, 0.0], "c2": [1.0, 1.0], "c3": [0.8, 0.8]}})
+    for sample in base.samples:
+        sample.output = f"The answer for {sample.case} is 42."
+    for sample in new.samples:
+        sample.output = f"The answer for {sample.case} is <b>41</b>."
+    return base, new
+
+
+def test_word_diff_marks_only_the_changed_words():
+    before, after = word_diff("the cat sat down", "the cat stood down")
+    assert before == "the cat <del>sat</del> down"
+    assert after == "the cat <ins>stood</ins> down"
+
+
+def test_word_diff_escapes_both_sides():
+    before, after = word_diff("<i>x</i>", "<script>alert(1)</script>")
+    # Once the diff's own tags are gone, no markup from the outputs is left.
+    for side in (before, after):
+        assert "<" not in re.sub(r"</?(ins|del)>", "", side)
+    assert "&lt;<ins>script</ins>&gt;" in after
+
+
+def test_word_diff_keeps_arabic_words_whole():
+    before, after = word_diff("تم تسليم الطرد", "لم يتم تسليم الطرد")
+    assert before == "<del>تم</del> تسليم الطرد"
+    assert after == "<ins>لم يتم</ins> تسليم الطرد"
+
+
+def test_flipped_cases_put_newly_failing_first():
+    base, new = _flip_runs()
+    comparison = compare_runs(base, new, resamples=200)
+    flipped = flipped_cases(base, new, comparison.changes, limit=10, max_chars=100)
+    assert [(f.change.case, f.change.flip) for f in flipped["alpha"]] == [
+        ("c1", "newly failing"),
+        ("c2", "newly passing"),
+    ]
+    first = flipped["alpha"][0]
+    assert first.before.passed
+    assert not first.after.passed
+    assert first.moved() == [("check", -1.0)]
+
+
+def test_flipped_cases_respect_the_limit():
+    base, new = _flip_runs()
+    comparison = compare_runs(base, new, resamples=200)
+    flipped = flipped_cases(base, new, comparison.changes, limit=1, max_chars=100)
+    assert [f.change.case for f in flipped["alpha"]] == ["c1"]
+
+
+def test_report_shows_flipped_cases_side_by_side():
+    base, new = _flip_runs()
+    html = _render(new, baseline=base)
+    start = html.index("Cases that flipped")
+    section = html[start : html.index("</section>", start)]
+    assert section.index("newly failing") < section.index("newly passing")
+    assert "<del>42</del>" in section
+    assert "<ins>&lt;b&gt;41&lt;/b&gt;</ins>" in section
+    # c3 dropped but still passes, so it has no diff.
+    assert "<code>c3</code>" not in section
+
+
+def test_flipped_cases_need_the_baseline_outputs(run):
+    assert "Cases that flipped" not in _render(run)
+    base, new = _flip_runs()
+    comparison = compare_runs(base, new, resamples=200)
+    html = render_report(new, summarize(new, resamples=200), comparison, baseline_label="b")
+    assert "Change from baseline" in html
+    assert "Cases that flipped" not in html
 
 
 def test_flaky_and_failing_cases_are_marked_in_words(run):

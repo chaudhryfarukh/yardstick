@@ -15,6 +15,7 @@
   --h5: #338ced; --h6: #2370cd; --h7: #1757ac; --h8: #0e3d7e;
   --t0: #0b0b0b; --t1: #0b0b0b; --t2: #0b0b0b; --t3: #0b0b0b; --t4: #0b0b0b;
   --t5: #0b0b0b; --t6: #ffffff; --t7: #ffffff; --t8: #ffffff;
+  --del-bg: #fde3e3; --del-ink: #8c1c1d; --ins-bg: #daf4de; --ins-ink: #0a5a16;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -28,6 +29,8 @@
     --h5: #6aabf1; --h6: #84b9f3; --h7: #9dc8f7; --h8: #cce3fd;
     --t0: #ffffff; --t1: #ffffff; --t2: #ffffff; --t3: #0b0b0b; --t4: #0b0b0b;
     --t5: #0b0b0b; --t6: #0b0b0b; --t7: #0b0b0b; --t8: #0b0b0b;
+    --del-bg: rgba(220, 60, 61, 0.28); --del-ink: #ffc2c2;
+    --ins-bg: rgba(10, 172, 35, 0.26); --ins-ink: #b5efbc;
   }
 }
 * { box-sizing: border-box; }
@@ -91,6 +94,11 @@ summary { cursor: pointer; }
 pre { white-space: pre-wrap; word-break: break-word; background: var(--page); border: 1px solid var(--grid);
   border-radius: 6px; padding: 10px 12px; margin: 8px 0 0; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
+.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 720px) { .diff { grid-template-columns: 1fr; } }
+.diff .side { margin: 10px 0 0; color: var(--ink-2); font-size: 12px; }
+del { background: var(--del-bg); color: var(--del-ink); text-decoration: line-through; border-radius: 3px; }
+ins { background: var(--ins-bg); color: var(--ins-ink); text-decoration: none; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -182,6 +190,34 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
   McNemar test; p-values are Holm-adjusted across every model and metric shown. "Not significant" means
   the data can't distinguish the change from noise at alpha {{ comparison.alpha }}, not that there is no change:
   read the interval.</p>
+</section>
+{% endif %}
+
+{% if flipped %}
+<section class="card">
+  <h2>Cases that flipped</h2>
+  <p class="note">Each case that stopped or started passing, newly failing first and largest drop first (at most
+  {{ max_flips }} per model). The outputs are one repeat from each run whose own verdict matches the case's, so the
+  pair shows the flip. Words only in the baseline are struck through; words only in this run are highlighted.</p>
+  {% for model, cases in flipped.items() %}
+    <h3>{{ model }}</h3>
+    {% for f in cases %}
+      {% set c = f.change %}
+      <details{{ " open" if loop.first }}>
+        <summary><code>{{ c.case }}</code>
+          <span class="tag {{ 'bad' if c.flip == 'newly failing' else 'good' }}">{{ c.flip }}</span>
+          &middot; score {{ "%.2f"|format(c.base) }} &rarr; {{ "%.2f"|format(c.candidate) }}
+          <span class="ci">({{ "%+.2f"|format(c.delta) }}{{ ", flaky" if c.flaky }})</span>
+          {% set moved = f.moved() %}
+          {% if moved %}&middot; {% for name, d in moved %}{{ name }} {{ "%+.2f"|format(d) }}{{ ", " if not loop.last }}{% endfor %}{% endif %}
+        </summary>
+        <div class="diff">
+          <div><p class="side">Baseline, repeat {{ f.before.repeat }}</p><pre dir="auto">{{ f.before_html }}</pre></div>
+          <div><p class="side">This run, repeat {{ f.after.repeat }}</p><pre dir="auto">{{ f.after_html }}</pre></div>
+        </div>
+      </details>
+    {% endfor %}
+  {% endfor %}
 </section>
 {% endif %}
 
