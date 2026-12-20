@@ -1,0 +1,215 @@
+"""Run a suite: every selected model x case x repeat, concurrently, then score."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+from yardstick import __version__
+from yardstick.cache import ResponseCache, cached_complete
+from yardstick.errors import ProviderError, SuiteError, YardstickError
+from yardstick.pricing import Price
+from yardstick.providers import Completion, Provider, Request, build_provider
+from yardstick.providers.fake import FakeScript
+from yardstick.results import (
+    CaseInfo,
+    ModelInfo,
+    RunResult,
+    Sample,
+    ScorerInfo,
+    combine,
+)
+from yardstick.scorers import ScoringContext
+from yardstick.scorers.base import JudgeFn
+from yardstick.spec import Case, ModelSpec
+from yardstick.suite import Suite
+
+log = logging.getLogger(__name__)
+
+ProviderFactory = Callable[..., Provider]
+
+
+@dataclass
+class RunOptions:
+    repeats: int | None = None
+    concurrency: int | None = None
+    models: Sequence[str] = ()
+    fake: bool = False
+    cache: ResponseCache | None = None
+    pricing: dict[str, Price] = field(default_factory=dict)
+
+
+def _info(spec: ModelSpec, params: dict[str, object]) -> ModelInfo:
+    return ModelInfo(
+        label=spec.label,
+        provider=spec.provider,
+        model=spec.model,
+        base_url=spec.base_url,
+        params=dict(params),
+    )
+
+
+def _select(suite: Suite, options: RunOptions) -> tuple[list[ModelSpec], ModelSpec | None]:
+    models = suite.models
+    if options.models:
+        known = {m.label for m in models}
+        unknown = sorted(set(options.models) - known)
+        if unknown:
+            raise SuiteError(f"no model with id {', '.join(unknown)} (have: {', '.join(known)})")
+        models = [m for m in models if m.label in options.models]
+    judge = suite.judge
+    if options.fake:
+        if suite.fake is None:
+            raise SuiteError("--fake needs a 'fake:' section in the suite pointing at a script")
+        models = [m.model_copy(update={"provider": "fake"}) for m in models]
+        judge = judge.model_copy(update={"provider": "fake"}) if judge else None
+    return models, judge
+
+
+def _first_leaf(group: BaseExceptionGroup[BaseException]) -> BaseException:
+    first = group.exceptions[0]
+    return _first_leaf(first) if isinstance(first, BaseExceptionGroup) else first
+
+
+async def run_suite(
+    suite: Suite,
+    options: RunOptions | None = None,
+    *,
+    on_sample: Callable[[Sample], None] | None = None,
+    provider_factory: ProviderFactory = build_provider,
+) -> RunResult:
+    options = options or RunOptions()
+    models, judge_spec = _select(suite, options)
+    repeats = options.repeats or suite.repeats
+
+    # Render every prompt before the first call, so a template error costs nothing.
+    prompts = {case.id: suite.render(case) for case in suite.cases}
+
+    uses_fake = any(m.provider == "fake" for m in [*models, *([judge_spec] if judge_spec else [])])
+    script = None
+    if uses_fake and suite.fake is not None:
+        script = FakeScript.load(suite.resolve(suite.fake.responses))
+
+    providers: dict[str, Provider] = {}
+    try:
+        for spec in models:
+            providers[spec.label] = provider_factory(spec, fake_script=script)
+        judge_provider = provider_factory(judge_spec, fake_script=script) if judge_spec else None
+    except BaseException:
+        await asyncio.gather(*(p.aclose() for p in providers.values()))
+        raise
+
+    limit = asyncio.Semaphore(options.concurrency or suite.concurrency)
+    code_slots = asyncio.Semaphore(os.cpu_count() or 1)
+    weights = {s.name: s.weight for s in suite.scorers}
+
+    async def call(provider: Provider, request: Request) -> tuple[Completion, bool]:
+        async with limit:
+            return await cached_complete(provider, request, options.cache)
+
+    judge_fn: JudgeFn | None = None
+    if judge_provider is not None and judge_spec is not None:
+        judge_model, judge_params = judge_spec.model, judge_spec.params
+
+        async def judge(system: str, prompt: str, sample: int) -> Completion:
+            request = Request(
+                model=judge_model, prompt=prompt, system=system, params=judge_params,
+                sample=sample,
+            )  # fmt: skip
+            completion, _ = await call(judge_provider, request)
+            return completion
+
+        judge_fn = judge
+
+    async def one(spec: ModelSpec, case: Case, repeat: int) -> Sample:
+        system, prompt = prompts[case.id]
+        request = Request(
+            model=spec.model, prompt=prompt, system=system, params=suite.params_for(spec),
+            sample=repeat,
+        )  # fmt: skip
+        try:
+            completion, cached = await call(providers[spec.label], request)
+        except ProviderError as exc:
+            if exc.fatal:
+                raise
+            log.warning("call failed: model=%s case=%s repeat=%d: %s", spec.label, case.id,
+                        repeat, exc)  # fmt: skip
+            sample = Sample(model=spec.label, case=case.id, repeat=repeat, error=str(exc))
+        else:
+            ctx = ScoringContext(
+                case=case,
+                task=prompt,
+                repeat=repeat,
+                judge=judge_fn,
+                code_slots=code_slots,
+            )
+            scored = await asyncio.gather(*(s.score(completion.text, ctx) for s in suite.scorers))
+            results = [r for r in scored if r is not None]
+            score, passed, error = combine(results, weights)
+            sample = Sample(
+                model=spec.label,
+                case=case.id,
+                repeat=repeat,
+                output=completion.text,
+                error=error,
+                latency_s=completion.latency_s,
+                input_tokens=completion.input_tokens,
+                output_tokens=completion.output_tokens,
+                cached=cached,
+                stop_reason=completion.stop_reason,
+                served_model=completion.served_model,
+                scores=results,
+                score=score,
+                passed=passed,
+            )
+        if on_sample is not None:
+            on_sample(sample)
+        return sample
+
+    started = datetime.now(UTC)
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [
+                group.create_task(one(spec, case, r))
+                for spec in models
+                for case in suite.cases
+                for r in range(repeats)
+            ]
+    except ExceptionGroup as eg:
+        # A fatal provider error or a cache miss in replay mode stops the run. Surface
+        # that one error rather than a group of identical ones; anything else is a bug
+        # and keeps its full traceback.
+        _, unexpected = eg.split(YardstickError)
+        if unexpected is None:
+            raise _first_leaf(eg) from None
+        raise
+    finally:
+        closers = [p.aclose() for p in providers.values()]
+        if judge_provider is not None:
+            closers.append(judge_provider.aclose())
+        await asyncio.gather(*closers)
+
+    return RunResult(
+        yardstick_version=__version__,
+        suite=suite.name,
+        suite_path=str(suite.path) if suite.path else "",
+        suite_hash=suite.source_hash,
+        started_at=started,
+        finished_at=datetime.now(UTC),
+        repeats=repeats,
+        seed=suite.seed,
+        models=[_info(m, suite.params_for(m)) for m in models],
+        judge=_info(judge_spec, judge_spec.params) if judge_spec else None,
+        scorers=[ScorerInfo(name=s.name, type=s.type, weight=s.weight) for s in suite.scorers],
+        cases=[CaseInfo(id=c.id, tags=c.tags) for c in suite.cases],
+        samples=[t.result() for t in tasks],
+        pricing={
+            m.model: options.pricing[m.model]
+            for m in [*models, *([judge_spec] if judge_spec else [])]
+            if m.model in options.pricing
+        },
+    )
