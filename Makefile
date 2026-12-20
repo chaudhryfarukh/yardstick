@@ -42,7 +42,7 @@ sample:
 
 # Needs Node and a global Playwright install with Chromium.
 screenshot:
-	NODE_PATH="$$(npm root -g)" node scripts/screenshot.cjs docs/sample-report.html docs/sample-report.png
+	NODE_PATH="$$(npm root -g)" node scripts/screenshot.cjs docs/sample-report.html docs/sample-report.png 1200 1640
 
 clean:
 	rm -rf runs .yardstick-cache .mypy_cache .ruff_cache .pytest_cache build dist
