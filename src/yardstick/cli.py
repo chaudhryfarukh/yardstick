@@ -131,12 +131,14 @@ def _money(value: float | None) -> str:
 def _summary_table(title: str, summaries: list[ModelSummary]) -> Table:
     table = Table(title=title, title_justify="left")
     for name in ("model", "score", "pass rate", "flaky", "errors", "p50 / p95 latency",
-                 "tokens in / out", "cost"):  # fmt: skip
+                 "tokens in / out", "cost incl. judge"):  # fmt: skip
         table.add_column(name, justify="left" if name == "model" else "right")
     for s in summaries:
-        total_cost = None
-        if s.cost_usd is not None or s.judge_cost_usd is not None:
-            total_cost = (s.cost_usd or 0) + (s.judge_cost_usd or 0)
+        if s.cost_usd is None:
+            # No price for the model: say so rather than pass judge spend off as the total.
+            cost = "no price" if s.judge_cost_usd is None else f"judge {_money(s.judge_cost_usd)}"
+        else:
+            cost = _money(s.cost_usd + (s.judge_cost_usd or 0))
         table.add_row(
             s.model,
             _ci(s.score),
@@ -145,7 +147,7 @@ def _summary_table(title: str, summaries: list[ModelSummary]) -> Table:
             str(s.errors),
             f"{_seconds(s.latency_p50)} / {_seconds(s.latency_p95)}",
             f"{s.input_tokens:,} / {s.output_tokens:,}",
-            _money(total_cost),
+            cost,
         )
     return table
 
@@ -158,8 +160,9 @@ def _judge_notes(summaries: list[ModelSummary]) -> list[str]:
         if j.pairwise_items and j.position_consistency is not None:
             parts.append(
                 f"pairwise verdicts stable under order swap {j.position_consistency:.0%} "
-                f"of {j.pairwise_items} ({j.flips_to_first} flipped to the first slot, "
-                f"{j.flips_to_second} to the second)"
+                f"of {j.pairwise_items} (inconsistent: {j.flips_to_first} always picked "
+                f"the first slot, {j.flips_to_second} the second, {j.flips_other} a tie "
+                "in one order only)"
             )
         if j.pointwise_items:
             alpha = "undefined" if j.pointwise_alpha is None else f"{j.pointwise_alpha:.2f}"
