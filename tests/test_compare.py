@@ -89,6 +89,20 @@ def test_model_filter_and_errors():
         compare_runs(run, run, models=["ghost"])
 
 
+def test_interval_method_defaults_to_the_candidate_run_and_can_be_overridden():
+    rng = np.random.default_rng(4)
+    base = make_run({"m": scores(rng, 12)})
+    cand = make_run({"m": scores(rng, 12)})
+    cand.interval = "bca"
+    assert compare_runs(base, cand, resamples=500).interval == "bca"
+    overridden = compare_runs(base, cand, interval="t", resamples=500)
+    assert overridden.interval == "t"
+    # Only the interval changes; the tests behind the verdict are the same.
+    default = compare_runs(base, cand, resamples=500)
+    assert [m.p_value for m in overridden.metrics] == [m.p_value for m in default.metrics]
+    assert [m.low for m in overridden.metrics] != [m.low for m in default.metrics]
+
+
 def test_simulated_runs_are_called_out():
     run = make_run({"m": {"x": [1.0]}}, provider="fake")
     assert any("fake provider" in w for w in compare_runs(run, run, resamples=2_000).warnings)

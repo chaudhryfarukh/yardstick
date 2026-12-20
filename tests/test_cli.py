@@ -79,6 +79,27 @@ def test_compare_exit_codes(tmp_path):
     assert lenient.exit_code == 0
 
 
+def test_compare_interval_option(tmp_path):
+    base = _write(tmp_path, "base.json", {"m": {f"c{i}": [0.9] for i in range(12)}})
+    cand = _write(tmp_path, "cand.json", {"m": {f"c{i}": [0.5 + i / 30] for i in range(12)}})
+    out = tmp_path / "c.json"
+    result = runner.invoke(
+        app, ["compare", str(base), str(cand), "--interval", "percentile", "--json", str(out)]
+    )
+    assert result.exit_code in (0, 1), result.output
+    assert json.loads(out.read_text(encoding="utf-8"))["interval"] == "percentile"
+    bad = runner.invoke(app, ["compare", str(base), str(cand), "--interval", "wald"])
+    assert bad.exit_code == 2
+
+
+def test_old_run_files_without_an_interval_field_still_load(tmp_path):
+    path = _write(tmp_path, "old.json", {"m": {"c": [1.0]}})
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["interval"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert load_run(path).interval == "auto"
+
+
 def test_compare_input_errors_exit_2(tmp_path):
     base = _write(tmp_path, "base.json", {"m": {"c": [1.0]}})
     missing = runner.invoke(app, ["compare", str(base), str(tmp_path / "nope.json")])

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from yardstick.errors import RunFileError
 from yardstick.pricing import Price
 from yardstick.scorers import ScoreResult
+from yardstick.stats import IntervalMethod
 
 SCHEMA_VERSION = 1
 
@@ -74,6 +75,8 @@ class RunResult(BaseModel):
     finished_at: datetime
     repeats: int
     seed: int
+    # Run files from 0.1 have no such field; they get the current default.
+    interval: IntervalMethod = "auto"
     models: list[ModelInfo]
     judge: ModelInfo | None = None
     scorers: list[ScorerInfo]
