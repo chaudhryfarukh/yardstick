@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from yardstick.errors import SuiteError
+from yardstick.errors import SuiteError, describe
 
 
 class Price(BaseModel):
@@ -27,8 +27,10 @@ class _PricingFile(BaseModel):
 def _parse(text: str, origin: str) -> dict[str, Price]:
     try:
         return _PricingFile.model_validate(yaml.safe_load(text) or {}).models
-    except (yaml.YAMLError, ValidationError) as exc:
+    except yaml.YAMLError as exc:
         raise SuiteError(f"invalid pricing file {origin}: {exc}") from exc
+    except ValidationError as exc:
+        raise SuiteError(f"invalid pricing file {origin}:\n{describe(exc)}") from exc
 
 
 def load_pricing(*overrides: Path | None) -> dict[str, Price]:

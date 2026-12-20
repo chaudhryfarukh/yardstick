@@ -12,7 +12,7 @@ import jinja2
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
-from yardstick.errors import SuiteError
+from yardstick.errors import SuiteError, describe
 from yardstick.scorers import Scorer
 from yardstick.spec import Case, ModelSpec
 
@@ -106,14 +106,6 @@ def _unique(what: str, values: list[str]) -> None:
         raise ValueError(f"duplicate {what}: {', '.join(dupes)}")
 
 
-def _format_errors(exc: ValidationError) -> str:
-    lines = []
-    for error in exc.errors(include_url=False):
-        where = ".".join(str(part) for part in error["loc"]) or "(top level)"
-        lines.append(f"  {where}: {error['msg']}")
-    return "\n".join(lines)
-
-
 def _load_cases(path: Path) -> tuple[list[Any], str]:
     try:
         text = path.read_text(encoding="utf-8")
@@ -151,7 +143,7 @@ def load_suite(path: Path) -> Suite:
     try:
         suite = Suite.model_validate(raw)
     except ValidationError as exc:
-        raise SuiteError(f"{path} is not a valid suite:\n{_format_errors(exc)}") from exc
+        raise SuiteError(f"{path} is not a valid suite:\n{describe(exc)}") from exc
     suite._base_dir = path.parent.resolve()
     suite._path = path
     suite._source_hash = digest.hexdigest()[:16]

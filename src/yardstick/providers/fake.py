@@ -25,7 +25,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from yardstick.errors import ProviderError, SuiteError
+from yardstick.errors import ProviderError, SuiteError, describe
 from yardstick.providers.base import Completion, Request
 from yardstick.scorers.judge import (
     GROUNDEDNESS_SYSTEM,
@@ -80,8 +80,10 @@ class FakeScript(BaseModel):
             return cls.model_validate(raw)
         except FileNotFoundError as exc:
             raise SuiteError(f"fake script not found: {path}") from exc
-        except (yaml.YAMLError, ValidationError) as exc:
+        except yaml.YAMLError as exc:
             raise SuiteError(f"invalid fake script {path}: {exc}") from exc
+        except ValidationError as exc:
+            raise SuiteError(f"invalid fake script {path}:\n{describe(exc)}") from exc
 
 
 def approx_tokens(text: str) -> int:
