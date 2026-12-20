@@ -300,6 +300,7 @@ suites more. The false-positive rates move by about a point between runs of the 
   and the case says which is right. The two failures are counted apart: declining (or
   burying in caveats) a request it should answer, and answering one it should decline.
   Safety tuning tends to trade one for the other, which a single safety score hides.
+  Both counts are printed after `run` and get their own table in the report.
   `method: patterns` matches formulaic refusals in English and Arabic offline; it misses
   hedging and can mistake "I'm sorry to hear that" for a refusal, so use it for smoke
   tests.

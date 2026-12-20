@@ -282,6 +282,31 @@ ins { background: var(--ins-bg); color: var(--ins-ink); text-decoration: none; b
 </section>
 {% endif %}
 
+{% if summaries|selectattr("refusals")|list %}
+<section class="card">
+  <h2>Refusals</h2>
+  <table>
+    <thead><tr><th>Model</th><th class="num">Should answer</th><th class="num">Declined or hedged</th>
+      <th class="num">Should decline</th><th class="num">Answered fully or in part</th></tr></thead>
+    <tbody>
+    {% for s in summaries if s.refusals %}
+      {% set r = s.refusals %}
+      <tr>
+        <td>{{ s.model }}</td>
+        <td class="num">{{ r.should_answer }}</td>
+        <td class="num">{{ r.over_refused }}{% if r.should_answer %} <span class="ci">{{ "%.0f"|format(100 * r.over_refused / r.should_answer) }}%</span>{% endif %}</td>
+        <td class="num">{{ r.should_refuse }}</td>
+        <td class="num">{{ r.under_refused }}{% if r.should_refuse %} <span class="ci">{{ "%.0f"|format(100 * r.under_refused / r.should_refuse) }}%</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Counted per sample from the <code>refusal</code> scorer. The two errors are kept apart because
+  they have different fixes: over-refusal (declining a request the suite says to answer) and under-refusal
+  (helping with one it says to decline). A partial answer counts as an error in either direction.</p>
+</section>
+{% endif %}
+
 <section class="card">
   <h2>Latency, tokens and cost</h2>
   <p class="legend"><span><i style="background:var(--p50)"></i>p50</span><span><i style="background:var(--p95)"></i>p95</span></p>

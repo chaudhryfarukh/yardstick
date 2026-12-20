@@ -188,6 +188,24 @@ def test_judge_section_only_when_a_judge_ran(run):
     assert "Judge reliability" in _render(run)
 
 
+def test_refusal_section_only_with_a_refusal_scorer(run):
+    assert "<h2>Refusals</h2>" not in _render(run)
+    outcomes = ["correct", "over-refusal", "correct"]
+    for sample, outcome in zip(run.samples, outcomes * 4, strict=True):
+        sample.scores.append(
+            ScoreResult(
+                scorer="refusal",
+                value=1.0 if outcome == "correct" else 0.0,
+                passed=outcome == "correct",
+                meta={"should_refuse": False, "outcome": outcome, "behaviour": "complied"},
+            )
+        )
+    html = _render(run)
+    section = html[html.index("<h2>Refusals</h2>") :]
+    # alpha's six samples are outcomes 1-6 of the cycle: two of them over-refusals.
+    assert '<td class="num">2 <span class="ci">33%</span></td>' in section
+
+
 def test_cli_report_writes_html_next_to_the_run(tmp_path, run):
     path = tmp_path / "run.json"
     save_run(run, path)
