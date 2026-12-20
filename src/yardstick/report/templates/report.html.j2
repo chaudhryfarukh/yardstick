@@ -81,6 +81,8 @@ table.heat td.cell { text-align: center; font-variant-numeric: tabular-nums; min
   border: 2px solid var(--surface); border-radius: 6px; padding: 5px 6px; line-height: 1.25; }
 table.heat td.cell small { display: block; font-size: 11px; opacity: .85; }
 table.heat td.err { background: var(--grid); color: var(--ink-2); }
+/* A failing case gets a status edge and the word "fail": shade alone can't carry it. */
+table.heat td.fail { box-shadow: inset 5px 0 0 var(--bad); }
 {% for i in range(9) %}
 table.heat td.h{{ i }} { background: var(--h{{ i }}); color: var(--t{{ i }}); }
 {% endfor %}
@@ -118,7 +120,7 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
     <thead><tr>
       <th>Model</th><th>Provider</th><th class="num">Mean score [95% CI]</th>
       <th class="num">Pass rate [95% CI]</th><th class="num">Flaky</th><th class="num">Errors</th>
-      <th class="num">Latency p50 / p95</th><th class="num">Cost</th>
+      <th class="num">Latency p50 / p95</th><th class="num">Cost incl. judge</th>
     </tr></thead>
     <tbody>
     {% for s in summaries %}
@@ -198,8 +200,8 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
           {% elif c.score is none %}
             <td class="cell err" title="{{ c.errors }} of {{ c.samples }} samples errored">error<small>{{ c.errors }}/{{ c.samples }}</small></td>
           {% else %}
-            <td class="cell h{{ heat_level(c.score) }}" title="{{ case.id }} on {{ s.model }}: mean score {{ '%.3f'|format(c.score) }}, {{ c.passes }} of {{ c.scored }} repeats passed{{ ', flaky' if c.flaky }}{{ ', %d errored'|format(c.errors) if c.errors }}">
-              {{ "%.2f"|format(c.score) }}<small>{{ c.passes }}/{{ c.scored }} pass{{ " · flaky" if c.flaky }}</small>
+            <td class="cell h{{ heat_level(c.score) }}{{ ' fail' if c.passed is false }}" title="{{ case.id }} on {{ s.model }}: mean score {{ '%.3f'|format(c.score) }}, {{ c.passes }} of {{ c.scored }} repeats passed{{ ', flaky' if c.flaky }}{{ ', %d errored'|format(c.errors) if c.errors }}">
+              {{ "%.2f"|format(c.score) }}<small>{{ c.passes }}/{{ c.scored }} pass{{ " · flaky" if c.flaky }}{{ " · fail" if c.passed is false }}</small>
             </td>
           {% endif %}
         {% endfor %}
@@ -207,8 +209,9 @@ footer { color: var(--ink-2); font-size: 12px; margin-top: 24px; }
     {% endfor %}
     </tbody>
   </table>
-  <p class="note">Cell shade and number: mean score over repeats (darker is higher). Second line: repeats that
-  passed. A flaky case both passed and failed across repeats of the same prompt.</p>
+  <p class="note">Cell number: mean score over repeats; the more a cell stands out from the page, the higher it is. Second line: repeats that
+  passed. A flaky case both passed and failed across repeats of the same prompt; a failing case (red edge)
+  did not pass in most of them.</p>
 </section>
 
 {% if has_judge %}
