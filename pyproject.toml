@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "yardstick"
-version = "0.1.0"
+version = "0.2.0"
 description = "Evaluate and regression-test LLM prompts, with statistics you can defend."
 readme = "README.md"
 requires-python = ">=3.12"

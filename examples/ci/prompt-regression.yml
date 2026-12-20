@@ -49,7 +49,7 @@ jobs:
 
       - name: Install yardstick
         # Pin to a tag or commit you have reviewed.
-        run: pip install "yardstick @ git+https://github.com/chaudhryfarukh/yardstick@v0.1.0"
+        run: pip install "yardstick @ git+https://github.com/chaudhryfarukh/yardstick@v0.2.0"
 
       - name: Restore response cache
         uses: actions/cache@v4
