@@ -81,10 +81,12 @@ def test_comparison_section_appears_with_a_baseline(run):
     assert "vs base.json" in html
 
 
-def test_flaky_cases_are_marked(run):
+def test_flaky_and_failing_cases_are_marked_in_words(run):
     html = _render(run)
     # alpha/c2 and beta/c3 both passed and failed across repeats.
     assert html.count("pass · flaky") == 2
+    # A 1-1 split is not a majority, so those two fail along with alpha/c3.
+    assert html.count(" · fail</small>") == 3
 
 
 def test_judge_section_only_when_a_judge_ran(run):
