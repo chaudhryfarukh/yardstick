@@ -1,7 +1,7 @@
 """Command-line interface: `yardstick run`, `yardstick compare`, `yardstick report`.
 
-Exit codes: 0 success, 1 a statistically significant regression (compare only),
-2 bad input or a failed run, 130 interrupted.
+Exit codes: 0 success, 1 a statistically significant regression (compare) or a missed
+threshold (run), 2 bad input or a failed run, 130 interrupted.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from yardstick.results import load_run, save_run
 from yardstick.runner import RunOptions, run_suite
 from yardstick.stats import Interval, IntervalMethod
 from yardstick.suite import load_suite
-from yardstick.summary import ModelSummary, summarize
+from yardstick.summary import ModelSummary, summarize, threshold_misses
 
 app = typer.Typer(
     add_completion=False,
@@ -60,6 +60,7 @@ class IntervalChoice(StrEnum):
 
 
 EXIT_REGRESSION = 1
+EXIT_THRESHOLD = 1
 EXIT_ERROR = 2
 EXIT_INTERRUPTED = 130
 
@@ -271,6 +272,16 @@ def run(
             if journal.restored:
                 out.print(f"{journal.restored} samples kept from the stream, not re-run")
             out.print(f"samples streamed to {journal.path}", highlight=False)
+
+        misses = []
+        for s in summaries:
+            thresholds = suite.thresholds_for(s.model)
+            if thresholds is not None:
+                misses.extend(threshold_misses(s, thresholds))
+        for miss in misses:
+            out.print(f"[bold red]threshold missed:[/] {miss}", highlight=False)
+    if misses:
+        raise typer.Exit(EXIT_THRESHOLD)
 
 
 def _comparison_table(comparison: Comparison) -> Table:

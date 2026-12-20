@@ -102,7 +102,10 @@ Templates are Jinja2 with strict undefined variables, and every prompt is render
 before the first model call, so a typo in a case costs nothing. Unknown keys anywhere in
 the file are errors, reported with their location. `interval:` picks how score intervals
 are computed (`auto`, `t`, `bca` or `percentile`; see [Methodology](#methodology)) and is
-recorded in the run file.
+recorded in the run file. `thresholds: {score: 0.8, pass_rate: 0.9}` makes `yardstick
+run` exit 1 when a model falls short; a model can carry its own. The point estimate is
+compared by default; `bound: lower` compares the lower end of the 95% interval, which
+does not pass a model on a lucky draw from a small suite.
 
 | Scorer | Passes when | Reads from the case |
 |---|---|---|
@@ -378,8 +381,9 @@ process group. Which limits the OS accepted is recorded with each result.
 | `yardstick report RUN [--baseline RUN] [-o FILE]` | writes a self-contained HTML report |
 | `yardstick -v` / `--log-json` | info logs, or JSON lines on stderr for CI |
 
-Exit codes: 0 success, 1 significant regression (`compare`), 2 invalid input, missing
-credentials or another error yardstick can explain, 130 interrupted.
+Exit codes: 0 success, 1 significant regression (`compare`) or a missed threshold
+(`run`), 2 invalid input, missing credentials or another error yardstick can explain, 130
+interrupted.
 
 Configuration comes from the suite file and the environment: Anthropic credentials as
 the SDK resolves them, `api_key_env` per model for other providers (`OPENAI_API_KEY` is

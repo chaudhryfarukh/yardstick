@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from yardstick import stats
 from yardstick.results import RunResult, Sample
+from yardstick.spec import Thresholds
 from yardstick.stats import Interval
 
 
@@ -189,3 +190,23 @@ def summarize(
             )
         )
     return out
+
+
+def threshold_misses(summary: ModelSummary, thresholds: Thresholds) -> list[str]:
+    """One line per threshold the model missed; empty when it met them all."""
+    misses = []
+    lower = thresholds.bound == "lower"
+    for name, minimum, interval in (
+        ("score", thresholds.score, summary.score),
+        ("pass rate", thresholds.pass_rate, summary.pass_rate),
+    ):
+        if minimum is None:
+            continue
+        if interval is None:
+            misses.append(f"{summary.model}: no scored cases to check the {name} against")
+            continue
+        value = interval.low if lower else interval.estimate
+        if value < minimum:
+            what = f"{name} lower bound" if lower else name
+            misses.append(f"{summary.model}: {what} {value:.3f} is below {minimum:g}")
+    return misses

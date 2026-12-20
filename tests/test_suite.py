@@ -77,11 +77,27 @@ def test_hash_changes_when_the_prompt_changes(tmp_path):
         (lambda s: s + "temprature: 0\n", "temprature"),
         (lambda s: s.replace("provider: anthropic", "provider: gemini"), "models.0.provider"),
         (lambda s: s + "interval: wald\n", "interval"),
+        (lambda s: s + "thresholds: {score: 80}\n", "thresholds.score"),
+        (lambda s: s + "thresholds: {pass: 0.8}\n", "thresholds.pass"),
     ],
 )
 def test_validation_errors_point_at_the_problem(tmp_path, edit, message):
     with pytest.raises(SuiteError, match=message):
         load_suite(write(tmp_path, edit(BASE)))
+
+
+def test_a_model_can_replace_the_suite_thresholds(tmp_path):
+    text = BASE.replace(
+        "    params: {temperature: 0}\n",
+        "    params: {temperature: 0}\n    thresholds: {pass_rate: 0.5}\n",
+    )
+    suite = load_suite(write(tmp_path, text + "thresholds: {score: 0.9, pass_rate: 0.95}\n"))
+    sonnet = suite.thresholds_for("claude-sonnet-5-5")
+    local = suite.thresholds_for("local")
+    assert sonnet is not None
+    assert local is not None
+    assert (sonnet.score, sonnet.pass_rate) == (0.9, 0.95)
+    assert (local.score, local.pass_rate) == (None, 0.5)
 
 
 def test_missing_template_variable_names_the_case(tmp_path):

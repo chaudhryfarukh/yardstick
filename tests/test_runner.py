@@ -2,14 +2,16 @@ import asyncio
 
 import pytest
 
+from tests.factories import make_run
 from yardstick.cache import ResponseCache
 from yardstick.errors import CacheMissError, ProviderError, SuiteError
 from yardstick.pricing import load_pricing
 from yardstick.providers.base import Completion
 from yardstick.results import Sample, load_run, save_run
 from yardstick.runner import RunOptions, Slots, run_suite
+from yardstick.spec import Thresholds
 from yardstick.suite import load_suite
-from yardstick.summary import summarize
+from yardstick.summary import summarize, threshold_misses
 
 
 async def test_end_to_end_with_the_fake_provider(suite_path, tmp_path):
@@ -258,3 +260,19 @@ async def test_template_errors_surface_before_any_call(suite_path):
 
     with pytest.raises(SuiteError, match="case 'neg'"):
         await run_suite(load_suite(suite_path), provider_factory=factory)
+
+
+def test_threshold_misses_on_the_estimate_or_the_lower_bound():
+    run = make_run({"m": {f"c{i}": [1.0 if i < 8 else 0.0] for i in range(10)}})
+    (summary,) = summarize(run, resamples=200)
+    assert threshold_misses(summary, Thresholds(score=0.8, pass_rate=0.8)) == []
+    assert threshold_misses(summary, Thresholds(pass_rate=0.85)) == [
+        "m: pass rate 0.800 is below 0.85"
+    ]
+    lower = threshold_misses(summary, Thresholds(score=0.5, bound="lower"))
+    assert len(lower) == 1
+    assert lower[0].startswith("m: score lower bound 0.4")
+    summary.score = None
+    assert threshold_misses(summary, Thresholds(score=0.5)) == [
+        "m: no scored cases to check the score against"
+    ]
