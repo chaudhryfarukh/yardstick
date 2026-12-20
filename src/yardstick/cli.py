@@ -281,7 +281,9 @@ def compare(
     min_effect: Annotated[
         float, typer.Option(min=0.0, help="Ignore drops smaller than this (score units)")
     ] = 0.0,
-    model: Annotated[list[str] | None, typer.Option("--model", "-m")] = None,
+    model: Annotated[
+        list[str] | None, typer.Option("--model", "-m", help="Only this model id (repeatable)")
+    ] = None,
     json_out: Annotated[Path | None, typer.Option("--json", help="Write the comparison")] = None,
 ) -> None:
     """Compare two runs. Exits 1 when a regression is statistically significant."""
