@@ -1,0 +1,302 @@
+"""Command-line interface: `yardstick run`, `yardstick compare`, `yardstick report`.
+
+Exit codes: 0 success, 1 a statistically significant regression (compare only),
+2 bad input or a failed run, 130 interrupted.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+from rich.console import Console
+from rich.logging import RichHandler
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn
+from rich.table import Table
+
+from yardstick import __version__
+from yardstick.cache import CacheMode, ResponseCache
+from yardstick.compare import Comparison, compare_runs
+from yardstick.errors import YardstickError
+from yardstick.pricing import load_pricing
+from yardstick.results import load_run, save_run
+from yardstick.runner import RunOptions, run_suite
+from yardstick.stats import Interval
+from yardstick.suite import load_suite
+from yardstick.summary import ModelSummary, summarize
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Evaluate and regression-test LLM prompts.",
+)
+out = Console()
+err = Console(stderr=True)
+
+
+class CacheChoice(StrEnum):
+    use = "use"
+    refresh = "refresh"
+    off = "off"
+    only = "only"
+
+
+EXIT_REGRESSION = 1
+EXIT_ERROR = 2
+EXIT_INTERRUPTED = 130
+
+
+class _JsonFormatter(logging.Formatter):
+    _standard = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+
+    def format(self, record: logging.LogRecord) -> str:
+        data: dict[str, Any] = {
+            "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
+            "level": record.levelname.lower(),
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        data.update({k: v for k, v in record.__dict__.items() if k not in self._standard})
+        return json.dumps(data, default=str, ensure_ascii=False)
+
+
+def _configure_logging(verbose: int, log_json: bool) -> None:
+    level = logging.WARNING - 10 * min(verbose, 2)
+    handler: logging.Handler
+    if log_json:
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(_JsonFormatter())
+    else:
+        handler = RichHandler(console=err, show_path=False, show_time=False)
+    root = logging.getLogger("yardstick")
+    root.handlers[:] = [handler]
+    root.setLevel(level)
+    root.propagate = False
+
+
+@contextmanager
+def _user_errors() -> Iterator[None]:
+    try:
+        yield
+    except YardstickError as exc:
+        err.print(f"[bold red]error:[/] {exc}", highlight=False)
+        raise typer.Exit(EXIT_ERROR) from None
+    except KeyboardInterrupt:
+        err.print("interrupted; finished calls are in the cache, so a re-run resumes cheaply")
+        raise typer.Exit(EXIT_INTERRUPTED) from None
+
+
+@app.callback()
+def main(
+    verbose: Annotated[
+        int, typer.Option("-v", "--verbose", count=True, help="-v info, -vv debug")
+    ] = 0,
+    log_json: Annotated[bool, typer.Option("--log-json", help="Log JSON lines to stderr")] = False,
+) -> None:
+    _configure_logging(verbose, log_json)
+
+
+@app.command()
+def version() -> None:
+    """Print the version."""
+    out.print(__version__)
+
+
+def _ci(interval: Interval | None, percent: bool = False) -> str:
+    if interval is None:
+        return "-"
+    if percent:
+        return f"{interval.estimate:.0%} [{interval.low * 100:.0f}-{interval.high * 100:.0f}]"
+    return f"{interval.estimate:.3f} [{interval.low:.3f}, {interval.high:.3f}]"
+
+
+def _seconds(value: float | None) -> str:
+    return "-" if value is None else f"{value:.2f}s"
+
+
+def _money(value: float | None) -> str:
+    return "-" if value is None else f"${value:.4f}"
+
+
+def _summary_table(title: str, summaries: list[ModelSummary]) -> Table:
+    table = Table(title=title, title_justify="left")
+    for name in ("model", "score", "pass rate", "flaky", "errors", "p50 / p95 latency",
+                 "tokens in / out", "cost"):  # fmt: skip
+        table.add_column(name, justify="left" if name == "model" else "right")
+    for s in summaries:
+        total_cost = None
+        if s.cost_usd is not None or s.judge_cost_usd is not None:
+            total_cost = (s.cost_usd or 0) + (s.judge_cost_usd or 0)
+        table.add_row(
+            s.model,
+            _ci(s.score),
+            _ci(s.pass_rate, percent=True),
+            f"{len(s.flaky_cases)}/{s.cases}",
+            str(s.errors),
+            f"{_seconds(s.latency_p50)} / {_seconds(s.latency_p95)}",
+            f"{s.input_tokens:,} / {s.output_tokens:,}",
+            _money(total_cost),
+        )
+    return table
+
+
+def _judge_notes(summaries: list[ModelSummary]) -> list[str]:
+    notes = []
+    for s in summaries:
+        j = s.judge
+        parts = []
+        if j.pairwise_items and j.position_consistency is not None:
+            parts.append(
+                f"pairwise verdicts stable under order swap {j.position_consistency:.0%} "
+                f"of {j.pairwise_items} ({j.flips_to_first} flipped to the first slot, "
+                f"{j.flips_to_second} to the second)"
+            )
+        if j.pointwise_items:
+            alpha = "undefined" if j.pointwise_alpha is None else f"{j.pointwise_alpha:.2f}"
+            parts.append(f"self-agreement alpha {alpha} over {j.pointwise_items} items")
+        if parts:
+            notes.append(f"judge on {s.model}: " + "; ".join(parts))
+    return notes
+
+
+@app.command()
+def run(
+    suite_path: Annotated[Path, typer.Argument(help="Suite YAML file")],
+    output: Annotated[
+        Path | None, typer.Option("--out", "-o", help="Run file (default runs/<suite>-<time>.json)")
+    ] = None,
+    model: Annotated[
+        list[str] | None, typer.Option("--model", "-m", help="Only this model id (repeatable)")
+    ] = None,
+    repeats: Annotated[int | None, typer.Option(min=1, help="Override the suite's repeats")] = None,
+    concurrency: Annotated[
+        int | None, typer.Option("--concurrency", "-j", min=1, help="Parallel calls")
+    ] = None,
+    fake: Annotated[
+        bool, typer.Option("--fake", help="Answer with the suite's fake script, offline")
+    ] = False,
+    cache: Annotated[
+        CacheChoice, typer.Option(help="'only' replays the cache and fails on a miss")
+    ] = CacheChoice.use,
+    cache_dir: Annotated[
+        Path, typer.Option(envvar="YARDSTICK_CACHE_DIR", help="Response cache directory")
+    ] = Path(".yardstick-cache"),
+    pricing: Annotated[Path | None, typer.Option(help="Extra pricing YAML")] = None,
+) -> None:
+    """Run a suite and write a run file."""
+    with _user_errors():
+        mode: CacheMode = cache.value
+        suite = load_suite(suite_path)
+        prices = load_pricing(suite.resolve(suite.pricing) if suite.pricing else None, pricing)
+        options = RunOptions(
+            repeats=repeats,
+            concurrency=concurrency,
+            models=model or [],
+            fake=fake,
+            cache=None if mode == "off" else ResponseCache(cache_dir, mode),
+            pricing=prices,
+        )
+        n_models = len(model) if model else len(suite.models)
+        total = n_models * len(suite.cases) * (repeats or suite.repeats)
+        with Progress(
+            TextColumn("{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=err,
+            transient=True,
+        ) as progress:
+            task = progress.add_task(f"running {suite.name}", total=total)
+            result = asyncio.run(
+                run_suite(suite, options, on_sample=lambda _: progress.advance(task))
+            )
+
+        summaries = summarize(result, seed=suite.seed)
+        stamp = result.started_at.strftime("%Y%m%dT%H%M%SZ")
+        path = output or Path("runs") / f"{suite.name}-{stamp}.json"
+        save_run(result, path, summary=[s.model_dump(mode="json") for s in summaries])
+
+        title = (
+            f"{suite.name}: {len(suite.cases)} cases x {result.repeats} repeats "
+            "(intervals are 95% CIs)"
+        )
+        out.print(_summary_table(title, summaries))
+        for note in _judge_notes(summaries):
+            out.print(note, highlight=False)
+        if result.simulated:
+            out.print("[yellow]fake provider: outputs, latencies and token counts are "
+                      "simulated[/]")  # fmt: skip
+        if options.cache is not None and options.cache.hits:
+            out.print(f"{options.cache.hits} responses replayed from cache")
+        out.print(f"wrote {path}", highlight=False)
+
+
+def _comparison_table(comparison: Comparison) -> Table:
+    table = Table(title_justify="left")
+    for name in ("model", "metric", "n", "base", "candidate", "diff [95% CI]", "p (Holm)",
+                 "verdict"):  # fmt: skip
+        table.add_column(
+            name, justify="left" if name in ("model", "metric", "verdict") else "right"
+        )
+    for m in comparison.metrics:
+        verdict = (
+            "[bold red]regression[/]"
+            if m.regression
+            else "[green]improvement[/]"
+            if m.improvement
+            else "not significant"
+        )
+        fmt = "{:.0%}" if m.metric == "pass_rate" else "{:.3f}"
+        table.add_row(
+            m.model,
+            m.metric,
+            str(m.n),
+            fmt.format(m.base),
+            fmt.format(m.candidate),
+            f"{m.diff:+.3f} [{m.low:+.3f}, {m.high:+.3f}]",
+            f"{m.p_adjusted:.4f}",
+            verdict,
+        )
+    return table
+
+
+@app.command()
+def compare(
+    base: Annotated[Path, typer.Argument(help="Run file for the baseline")],
+    candidate: Annotated[Path, typer.Argument(help="Run file for the change")],
+    alpha: Annotated[float, typer.Option(min=0.0, max=0.5, help="Significance level")] = 0.05,
+    min_effect: Annotated[
+        float, typer.Option(min=0.0, help="Ignore drops smaller than this (score units)")
+    ] = 0.0,
+    model: Annotated[list[str] | None, typer.Option("--model", "-m")] = None,
+    json_out: Annotated[Path | None, typer.Option("--json", help="Write the comparison")] = None,
+) -> None:
+    """Compare two runs. Exits 1 when a regression is statistically significant."""
+    with _user_errors():
+        comparison = compare_runs(
+            load_run(base), load_run(candidate), alpha=alpha, min_effect=min_effect,
+            models=model or None,
+        )  # fmt: skip
+        for warning in comparison.warnings:
+            err.print(f"[yellow]warning:[/] {warning}", highlight=False)
+        out.print(_comparison_table(comparison))
+        for m in comparison.metrics:
+            if m.newly_failing:
+                out.print(f"{m.model}: newly failing: {', '.join(m.newly_failing)}",
+                          highlight=False)  # fmt: skip
+        if json_out is not None:
+            json_out.write_text(comparison.model_dump_json(indent=1), encoding="utf-8")
+
+    if comparison.regressed:
+        out.print(f"[bold red]regression detected[/] (alpha {alpha}, Holm-adjusted)")
+        raise typer.Exit(EXIT_REGRESSION)
+    out.print("[green]no statistically significant regression[/]")

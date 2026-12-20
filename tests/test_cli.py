@@ -1,0 +1,101 @@
+import json
+
+from typer.testing import CliRunner
+
+from tests.factories import make_run
+from yardstick.cli import app
+from yardstick.results import load_run, save_run
+
+runner = CliRunner()
+
+
+def test_run_writes_a_run_file_and_prints_a_summary(suite_path, tmp_path):
+    out = tmp_path / "run.json"
+    result = runner.invoke(
+        app, ["run", str(suite_path), "-o", str(out), "--cache-dir", str(tmp_path / "c")]
+    )
+    assert result.exit_code == 0, result.output
+    assert "steady" in result.stdout
+    assert "simulated" in result.stdout
+    run = load_run(out)
+    assert len(run.samples) == 24
+    summary = json.loads(out.read_text(encoding="utf-8"))["summary"]
+    assert {s["model"] for s in summary} == {"steady", "shaky"}
+
+
+def test_run_options_override_the_suite(suite_path, tmp_path):
+    out = tmp_path / "run.json"
+    args = ["run", str(suite_path), "-o", str(out), "-m", "shaky", "--repeats", "2", "-j", "1"]
+    result = runner.invoke(app, [*args, "--cache", "off"])
+    assert result.exit_code == 0, result.output
+    run = load_run(out)
+    assert {s.model for s in run.samples} == {"shaky"}
+    assert run.repeats == 2
+
+
+def test_bad_suite_exits_2_with_a_message(tmp_path):
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("name: x\n", encoding="utf-8")
+    result = runner.invoke(app, ["run", str(bad)])
+    assert result.exit_code == 2
+    assert "not a valid suite" in result.stderr
+    assert "Traceback" not in result.output
+
+
+def test_bad_cache_mode_is_rejected(suite_path):
+    result = runner.invoke(app, ["run", str(suite_path), "--cache", "sometimes"])
+    assert result.exit_code == 2
+
+
+def _write(tmp_path, name, outcomes):
+    path = tmp_path / name
+    save_run(make_run(outcomes), path)
+    return path
+
+
+def test_compare_exit_codes(tmp_path):
+    good = {"m": {f"c{i}": [0.9] for i in range(30)}}
+    worse = {"m": {f"c{i}": [0.1] if i < 12 else [0.9] for i in range(30)}}
+    base = _write(tmp_path, "base.json", good)
+    same = _write(tmp_path, "same.json", good)
+    regressed = _write(tmp_path, "worse.json", worse)
+
+    ok = runner.invoke(app, ["compare", str(base), str(same)])
+    assert ok.exit_code == 0, ok.output
+    assert "no statistically significant regression" in ok.stdout
+
+    bad = runner.invoke(
+        app, ["compare", str(base), str(regressed), "--json", str(tmp_path / "c.json")]
+    )
+    assert bad.exit_code == 1
+    assert "regression detected" in bad.stdout
+    assert "newly failing: c0, c1" in bad.stdout
+    assert json.loads((tmp_path / "c.json").read_text(encoding="utf-8"))["metrics"][0]["regression"]
+
+    improved = runner.invoke(app, ["compare", str(regressed), str(base)])
+    assert improved.exit_code == 0
+
+    lenient = runner.invoke(app, ["compare", str(base), str(regressed), "--min-effect", "0.5"])
+    assert lenient.exit_code == 0
+
+
+def test_compare_input_errors_exit_2(tmp_path):
+    base = _write(tmp_path, "base.json", {"m": {"c": [1.0]}})
+    missing = runner.invoke(app, ["compare", str(base), str(tmp_path / "nope.json")])
+    assert missing.exit_code == 2
+    assert "not found" in missing.stderr
+
+    (tmp_path / "old.json").write_text('{"schema_version": 0}', encoding="utf-8")
+    old = runner.invoke(app, ["compare", str(base), str(tmp_path / "old.json")])
+    assert old.exit_code == 2
+    assert "schema version 0" in old.stderr
+
+    other = _write(tmp_path, "other.json", {"x": {"c": [1.0]}})
+    disjoint = runner.invoke(app, ["compare", str(base), str(other)])
+    assert disjoint.exit_code == 2
+
+
+def test_version():
+    result = runner.invoke(app, ["version"])
+    assert result.exit_code == 0
+    assert result.stdout.strip()
