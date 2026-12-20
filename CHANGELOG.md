@@ -55,6 +55,9 @@ All notable changes to this project are documented here. The format follows
 - Score intervals on small suites were too narrow: at 10 cases the percentile
   bootstrap covered the true mean 89.8% of the time for a nominal 95%; the t interval
   covers 93.9% (2000 simulated suites, `scripts/calibration.py`).
+- The `code` scorer aborted the run with `ProcessLookupError` when the sandbox died of
+  its CPU limit just before the wall-clock timeout fired. It now reports the exit
+  status.
 
 ## [0.1.0] - 2026-12-20
 

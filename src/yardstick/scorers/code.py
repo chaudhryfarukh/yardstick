@@ -101,6 +101,18 @@ _SIGNALS = {
 }
 
 
+def _kill_group(pid: int) -> bool:
+    """SIGKILL the sandbox's process group; False if it had already exited."""
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        # The harness's CPU limit is the same number of seconds as the wall-clock
+        # timeout, so a busy loop can be killed by SIGXCPU, and reaped, just before the
+        # timeout fires. Its own exit status says what happened.
+        return False
+    return True
+
+
 def extract_code(text: str) -> str:
     """The longest fenced code block, or the whole output if there is no fence."""
     blocks = _FENCE.findall(text)
@@ -167,9 +179,10 @@ class CodeExecution(BaseScorer):
                 try:
                     await asyncio.wait_for(proc.wait(), timeout=self.timeout_s)
                 except TimeoutError:
-                    os.killpg(proc.pid, signal.SIGKILL)
+                    killed = _kill_group(proc.pid)
                     await proc.wait()
-                    return self.result(0.0, False, f"timed out after {self.timeout_s:g}s")
+                    if killed:
+                        return self.result(0.0, False, f"timed out after {self.timeout_s:g}s")
 
             return self._interpret(proc.returncode, result_path, stderr_path)
 

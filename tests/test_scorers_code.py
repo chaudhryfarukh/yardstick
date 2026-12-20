@@ -77,6 +77,19 @@ async def test_sleeping_code_hits_the_wall_clock_timeout():
     assert result.detail == "timed out after 1s"
 
 
+async def test_a_process_that_exits_at_the_deadline_is_not_an_error(monkeypatch):
+    # Simulates the race seen in CI: the timeout fires, but the process group is
+    # already gone by the time it is killed. The real exit status is reported.
+    def gone(pid, sig):
+        raise ProcessLookupError(3, "No such process")
+
+    monkeypatch.setattr("yardstick.scorers.code.os.killpg", gone)
+    code = "import time\ntime.sleep(1.5)\n" + GOOD
+    result = await score(scorer(timeout_s=1), code, make_ctx({"tests": TESTS}))
+    assert result.error is None
+    assert result.passed
+
+
 async def test_memory_limit_turns_a_huge_allocation_into_a_failure():
     code = "def slugify(text):\n    return bytearray(4 * 1024 ** 3)\n"
     result = await score(scorer(memory_mb=256), code, make_ctx({"tests": TESTS}))
