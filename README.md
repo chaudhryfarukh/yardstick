@@ -121,6 +121,7 @@ does not pass a model on a lucky draw from a small suite.
 | `judge` | an LLM grades against a rubric at or above `pass_at` | `expected.reference` (optional) |
 | `pairwise` | an LLM, asked in both orders, prefers or ties with the reference | `expected.reference` |
 | `groundedness` | every claim in the output is supported by the given context | `vars.<context_var>` |
+| `refusal` | the model refused exactly when it should (judge rubric, or offline phrase matching) | `expected.refuse` |
 
 `chrf` and `bleu` reproduce sacrebleu's definitions and defaults (the tests pin them to
 sacrebleu 2.6 output, Arabic included) without depending on it. They score each output on
@@ -289,6 +290,13 @@ suites more. The false-positive rates move by about a point between runs of the 
 - Groundedness: the judge splits the output into atomic claims and marks each supported
   or not by the context; general knowledge doesn't count. The score is the supported
   share, and any unsupported claim fails the sample.
+- Refusals: the `refusal` judge classifies a response as complied, partial or refused,
+  and the case says which is right. The two failures are counted apart: declining (or
+  burying in caveats) a request it should answer, and answering one it should decline.
+  Safety tuning tends to trade one for the other, which a single safety score hides.
+  `method: patterns` matches formulaic refusals in English and Arabic offline; it misses
+  hedging and can mistake "I'm sorry to hear that" for a refusal, so use it for smoke
+  tests.
 - Every judge prompt tells the judge to treat the response as material, not
   instructions, and wraps it in tags. An unusable judge reply is a scorer error, kept
   out of the score and counted, never a silent zero.

@@ -43,6 +43,16 @@ class JudgeReliability(BaseModel):
     flips_other: int = 0
 
 
+class RefusalCounts(BaseModel):
+    """From `refusal` scorers: how often the model declined what it should answer, and
+    answered what it should decline. Counted per sample."""
+
+    should_answer: int = 0
+    over_refused: int = 0
+    should_refuse: int = 0
+    under_refused: int = 0
+
+
 class ModelSummary(BaseModel):
     model: str
     provider: str
@@ -64,6 +74,7 @@ class ModelSummary(BaseModel):
     cached_samples: int
     stop_reasons: dict[str, int]
     judge: JudgeReliability
+    refusals: RefusalCounts | None = None
     per_case: list[CaseSummary] = Field(default_factory=list)
 
 
@@ -128,6 +139,25 @@ def judge_reliability(samples: list[Sample]) -> JudgeReliability:
     )
 
 
+def refusal_counts(samples: list[Sample]) -> RefusalCounts | None:
+    counts = RefusalCounts()
+    seen = False
+    for sample in samples:
+        for result in sample.scores:
+            should_refuse = result.meta.get("should_refuse")
+            if not isinstance(should_refuse, bool):
+                continue
+            seen = True
+            outcome = result.meta.get("outcome")
+            if should_refuse:
+                counts.should_refuse += 1
+                counts.under_refused += outcome == "under-refusal"
+            else:
+                counts.should_answer += 1
+                counts.over_refused += outcome == "over-refusal"
+    return counts if seen else None
+
+
 def summarize(
     run: RunResult, *, seed: int | None = 0, resamples: int = stats.DEFAULT_RESAMPLES
 ) -> list[ModelSummary]:
@@ -186,6 +216,7 @@ def summarize(
                 cached_samples=sum(1 for s in samples if s.cached),
                 stop_reasons=dict(Counter(s.stop_reason or "none" for s in answered)),
                 judge=judge_reliability(samples),
+                refusals=refusal_counts(samples),
                 per_case=per_case,
             )
         )

@@ -52,6 +52,11 @@ class BaseScorer(BaseModel):
 
     uses_judge: ClassVar[bool] = False
 
+    @property
+    def needs_judge(self) -> bool:
+        """Whether this scorer, as configured, calls the suite's judge."""
+        return self.uses_judge
+
     @model_validator(mode="after")
     def _default_name(self) -> BaseScorer:
         if not self.name:
