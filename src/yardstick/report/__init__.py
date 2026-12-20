@@ -24,6 +24,11 @@ _ENV = jinja2.Environment(
 )
 _MAX_FAILURES_PER_MODEL = 40
 _MAX_OUTPUT_CHARS = 2_000
+_METHOD_NAMES = {
+    "t": "Student t",
+    "bca": "BCa bootstrap",
+    "percentile": "percentile bootstrap",
+}
 
 
 def _pct(value: float) -> str:
@@ -75,6 +80,11 @@ def _latency_rows(summaries: list[ModelSummary]) -> list[RangeRow]:
         for s in summaries
         if s.latency_p50 is not None and s.latency_p95 is not None
     ]
+
+
+def _score_methods(summaries: list[ModelSummary]) -> str:
+    used = sorted({s.score.method for s in summaries if s.score is not None})
+    return ", ".join(_METHOD_NAMES.get(m, m) for m in used) or "none"
 
 
 def _comparison_rows(comparison: Comparison) -> list[IntervalRow]:
@@ -155,6 +165,7 @@ def render_report(
         run=run,
         infos={m.label: m for m in run.models},
         summaries=summaries,
+        score_methods=_score_methods(summaries),
         comparison=comparison,
         baseline_label=baseline_label,
         charts=charts,

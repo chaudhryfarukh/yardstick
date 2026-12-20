@@ -23,7 +23,7 @@ def bootstrap_coverage(n: int, trials: int, rng: np.random.Generator) -> float:
     true_mean = 4 / 5.5
     covered = 0
     for _ in range(trials):
-        ci = stats.bootstrap_mean_ci(rng.beta(4, 1.5, n), resamples=2000, seed=rng)
+        ci = stats.mean_interval(rng.beta(4, 1.5, n), resamples=2000, seed=rng)
         covered += ci.low <= true_mean <= ci.high
     return covered / trials
 

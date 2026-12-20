@@ -68,6 +68,10 @@ def test_errors_are_listed_before_plain_failures(run):
     assert failures.index("HTTP 503") < failures.index("repeat 1")
 
 
+def test_report_names_the_score_interval_method(run):
+    assert "its interval (Student t)" in _render(run)
+
+
 def test_simulated_runs_are_labelled(run):
     assert "Simulated data." not in _render(run)
     for model in run.models:

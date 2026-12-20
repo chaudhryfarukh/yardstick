@@ -106,7 +106,9 @@ def compare_runs(
 
         base_scores = [b[i].score or 0.0 for i in ids]
         cand_scores = [c[i].score or 0.0 for i in ids]
-        diff = stats.paired_difference(base_scores, cand_scores, seed=seed, resamples=resamples)
+        diff = stats.paired_difference(
+            base_scores, cand_scores, seed=seed, resamples=resamples, bounds=(-1.0, 1.0)
+        )
         metrics.append(
             MetricComparison(
                 model=label,
@@ -133,7 +135,7 @@ def compare_runs(
         # for paired binary outcomes and uses only the cases that changed.
         interval = stats.paired_difference(
             [float(x) for x in base_pass], [float(x) for x in cand_pass], seed=seed,
-            resamples=resamples,
+            resamples=resamples, bounds=(-1.0, 1.0),
         )  # fmt: skip
         metrics.append(
             MetricComparison(
