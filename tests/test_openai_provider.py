@@ -20,7 +20,7 @@ OK_BODY = {
 class Script:
     """A fake transport that replays a list of responses and records what was sent."""
 
-    def __init__(self, *responses):
+    def __init__(self, *responses: httpx.Response | Exception) -> None:
         self.responses = list(responses)
         self.requests: list[httpx.Request] = []
 
