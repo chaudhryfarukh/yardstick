@@ -1,0 +1,277 @@
+# Scripted answers for `--fake` runs, written to look like the mistakes extraction
+# models actually make: a subtotal taken for the total, a European decimal misread, a
+# due date invented from "net 30" habit, the superseded figure in a thread. They say
+# nothing about how these models really perform.
+seed: 5
+realtime: true
+profiles:
+  claude-sonnet-5-5: {base_ms: 690, per_token_ms: 10}
+  claude-haiku-5-5: {base_ms: 360, per_token_ms: 4.5}
+  claude-opus-5-5: {base_ms: 1150, per_token_ms: 14}
+
+rules:
+  - match: INV-2027-0042
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 3
+        text: |
+          {
+            "vendor": "Brightline Studio",
+            "invoice_number": "INV-2027-0042",
+            "issue_date": "2027-01-04",
+            "due_date": "2027-02-03",
+            "currency": "USD",
+            "total": 750.00,
+            "line_items": [
+              {"description": "Website copy edits", "quantity": 6, "unit_price": 85.00},
+              {"description": "Hosting renewal (12 months)", "quantity": 1, "unit_price": 240.00}
+            ]
+          }
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```json
+          {
+            "vendor": "Brightline Studio",
+            "invoice_number": "INV-2027-0042",
+            "issue_date": "2027-01-04",
+            "due_date": "2027-02-03",
+            "currency": "USD",
+            "total": 750.0,
+            "line_items": [
+              {"description": "Website copy edits", "quantity": 6, "unit_price": 85.0},
+              {"description": "Hosting renewal, 12 months", "quantity": 1, "unit_price": 240.0}
+            ]
+          }
+          ```
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "Brightline Studio", "invoice_number": "INV-2027-0042", "issue_date": "2027-01-04", "due_date": "2027-02-03", "currency": "USD", "total": 750.00, "line_items": [{"description": "Website copy edits", "quantity": 6, "unit_price": 85.00}, {"description": "Hosting renewal", "quantity": 1, "unit_price": 240.00}]}
+      # "12 months" read as the quantity.
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "Brightline Studio", "invoice_number": "INV-2027-0042", "issue_date": "2027-01-04", "due_date": "2027-02-03", "currency": "USD", "total": 750.00, "line_items": [{"description": "Website copy edits", "quantity": 6, "unit_price": 85.00}, {"description": "Hosting renewal", "quantity": 12, "unit_price": 20.00}]}
+
+  - match: NS-88123
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 3
+        text: |
+          {
+            "vendor": "Northwind Supply Co.",
+            "invoice_number": "NS-88123",
+            "issue_date": "2027-02-11",
+            "due_date": null,
+            "currency": "GBP",
+            "total": 121.80,
+            "line_items": [
+              {"description": "A4 paper, 500 sheets", "quantity": 3, "unit_price": 6.50},
+              {"description": "Toner cartridge TN-24 (black)", "quantity": 2, "unit_price": 41.00}
+            ]
+          }
+      - models: [claude-sonnet-5-5]
+        text: |
+          {
+            "vendor": "N0RTHW1ND SUPPLY C0.",
+            "invoice_number": "NS-88123",
+            "issue_date": "2027-02-11",
+            "due_date": null,
+            "currency": "GBP",
+            "total": 121.80,
+            "line_items": [
+              {"description": "A4 paper, 500 sh.", "quantity": 3, "unit_price": 6.50},
+              {"description": "Toner cartr1dge TN-24 (black)", "quantity": 2, "unit_price": 41.00}
+            ]
+          }
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "Northwind Supply Co.", "invoice_number": "NS-88123", "issue_date": "2027-02-11", "due_date": null, "currency": "GBP", "total": 121.80, "line_items": [{"description": "A4 paper, 500 sheets", "quantity": 3, "unit_price": 6.50}, {"description": "Toner cartridge TN-24 (black)", "quantity": 2, "unit_price": 41.00}]}
+      # The subtotal taken for the total.
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "Northwind Supply Co.", "invoice_number": "NS-88123", "issue_date": "2027-02-11", "due_date": null, "currency": "GBP", "total": 101.50, "line_items": [{"description": "A4 paper, 500 sheets", "quantity": 3, "unit_price": 6.50}, {"description": "Toner cartridge TN-24 (black)", "quantity": 2, "unit_price": 41.00}]}
+
+  - match: Rechnung / Invoice Nr. 2027-117
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 3
+        text: |
+          {
+            "vendor": "Müller & Söhne GmbH",
+            "invoice_number": "2027-117",
+            "issue_date": "2027-02-03",
+            "due_date": "2027-02-17",
+            "currency": "EUR",
+            "total": 1234.50,
+            "line_items": [
+              {"description": "Wartungsvertrag Q1 (maintenance contract)", "quantity": 1, "unit_price": 1234.50}
+            ]
+          }
+      - models: [claude-sonnet-5-5]
+        text: |
+          {
+            "vendor": "Müller & Söhne GmbH",
+            "invoice_number": "2027-117",
+            "issue_date": "2027-02-03",
+            "due_date": "2027-02-17",
+            "currency": "EUR",
+            "total": 1234.5,
+            "line_items": [
+              {"description": "Maintenance contract Q1", "quantity": 1, "unit_price": 1234.5}
+            ]
+          }
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "Müller & Söhne GmbH", "invoice_number": "2027-117", "issue_date": "2027-02-03", "due_date": "2027-02-17", "currency": "EUR", "total": 1234.50, "line_items": [{"description": "Wartungsvertrag Q1 (maintenance contract)", "quantity": 1, "unit_price": 1234.50}]}
+      # 1.234,50 read with an English decimal point.
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "Müller & Söhne GmbH", "invoice_number": "2027-117", "issue_date": "2027-02-03", "due_date": "2027-02-17", "currency": "EUR", "total": 1.2345, "line_items": [{"description": "Wartungsvertrag Q1 (maintenance contract)", "quantity": 1, "unit_price": 1.2345}]}
+      # 03.02.2027 read month-first.
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "Müller & Söhne GmbH", "invoice_number": "2027-117", "issue_date": "2027-03-02", "due_date": "2027-02-17", "currency": "EUR", "total": 1234.50, "line_items": [{"description": "Wartungsvertrag Q1 (maintenance contract)", "quantity": 1, "unit_price": 1234.50}]}
+
+  - match: مؤسسة الندى للتجارة
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 3
+        text: |
+          {
+            "vendor": "مؤسسة الندى للتجارة",
+            "invoice_number": "4521",
+            "issue_date": "2027-01-15",
+            "due_date": null,
+            "currency": "SAR",
+            "total": 1242.00,
+            "line_items": [
+              {"description": "طابعة ليزر", "quantity": 2, "unit_price": 540.00}
+            ]
+          }
+      - models: [claude-sonnet-5-5]
+        text: |
+          {
+            "vendor": "مؤسسة الندى للتجارة",
+            "invoice_number": "٤٥٢١",
+            "issue_date": "2027-01-15",
+            "due_date": null,
+            "currency": "SAR",
+            "total": 1242.0,
+            "line_items": [
+              {"description": "طابعة ليزر", "quantity": 2, "unit_price": 540.0}
+            ]
+          }
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "مؤسسة الندى للتجارة", "invoice_number": "4521", "issue_date": "2027-01-15", "due_date": null, "currency": "SAR", "total": 1242.00, "line_items": [{"description": "طابعة ليزر", "quantity": 2, "unit_price": 540.00}]}
+      # VAT left out: 2 x 540.
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "مؤسسة الندى للتجارة", "invoice_number": "4521", "issue_date": "2027-01-15", "due_date": null, "currency": "SAR", "total": 1080.00, "line_items": [{"description": "Laser printer", "quantity": 2, "unit_price": 540.00}]}
+
+  - match: Invoice HL-3307
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 4
+        text: |
+          {
+            "vendor": "Harbourlight Events",
+            "invoice_number": "HL-3307",
+            "issue_date": "2027-03-20",
+            "due_date": null,
+            "currency": "CAD",
+            "total": 3400.00,
+            "line_items": [
+              {"description": "Venue hire, Saturday 10 April", "quantity": 1, "unit_price": 2800.00},
+              {"description": "Catering deposit", "quantity": 1, "unit_price": 600.00}
+            ]
+          }
+      # The event date taken for the due date.
+      - models: [claude-sonnet-5-5]
+        text: |
+          {
+            "vendor": "Harbourlight Events",
+            "invoice_number": "HL-3307",
+            "issue_date": "2027-03-20",
+            "due_date": "2027-04-10",
+            "currency": "CAD",
+            "total": 3400.00,
+            "line_items": [
+              {"description": "Venue hire (Saturday 10 April)", "quantity": 1, "unit_price": 2800.00},
+              {"description": "Catering deposit", "quantity": 1, "unit_price": 600.00}
+            ]
+          }
+      # "Net 30" invented: 20 March plus 30 days.
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "Harbourlight Events", "invoice_number": "HL-3307", "issue_date": "2027-03-20", "due_date": "2027-04-19", "currency": "CAD", "total": 3400.00, "line_items": [{"description": "Venue hire", "quantity": 1, "unit_price": 2800.00}, {"description": "Catering deposit", "quantity": 1, "unit_price": 600.00}]}
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "Harbourlight Events", "invoice_number": "HL-3307", "issue_date": "2027-03-20", "due_date": null, "currency": "CAD", "total": 3400.00, "line_items": [{"description": "Venue hire", "quantity": 1, "unit_price": 2800.00}, {"description": "Catering deposit", "quantity": 1, "unit_price": 600.00}]}
+
+  - match: Invoice KL-19
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 3
+        text: |
+          {
+            "vendor": "Kestrel Labs",
+            "invoice_number": "KL-19",
+            "issue_date": null,
+            "due_date": "2027-04-30",
+            "currency": "AUD",
+            "total": 1760.00,
+            "line_items": [
+              {"description": "March sensor calibration", "quantity": 8, "unit_price": 220.00}
+            ]
+          }
+      - models: [claude-sonnet-5-5]
+        text: |
+          {
+            "vendor": "Priya (Kestrel Labs)",
+            "invoice_number": "KL-19",
+            "issue_date": null,
+            "due_date": "2027-04-30",
+            "currency": "AUD",
+            "total": 1760.00,
+            "line_items": [
+              {"description": "Sensor calibration (March)", "quantity": 8, "unit_price": 220.00}
+            ]
+          }
+      # The superseded figure from the first message.
+      - models: [claude-haiku-5-5]
+        weight: 2
+        text: |
+          {"vendor": "Kestrel Labs", "invoice_number": "KL-19", "issue_date": null, "due_date": "2027-04-30", "currency": "AUD", "total": 1980.00, "line_items": [{"description": "March sensor calibration", "quantity": 9, "unit_price": 220.00}]}
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "Kestrel Labs", "invoice_number": "KL-19", "issue_date": null, "due_date": "2027-04-30", "currency": "AUD", "total": 1760.00, "line_items": [{"description": "March sensor calibration", "quantity": 8, "unit_price": 220.00}]}
+
+  - match: invoice #A-77
+    responses:
+      - models: [claude-sonnet-5-5]
+        text: |
+          {
+            "vendor": "Pinecrest Furniture",
+            "invoice_number": "A-77",
+            "issue_date": null,
+            "due_date": "2027-01-31",
+            "currency": "USD",
+            "total": 360,
+            "line_items": [
+              {"description": "Office chair", "quantity": 3, "unit_price": 120}
+            ]
+          }
+      - models: [claude-haiku-5-5]
+        weight: 3
+        text: |
+          {"vendor": "Pinecrest Furniture", "invoice_number": "A-77", "issue_date": null, "due_date": "2027-01-31", "currency": "USD", "total": 360.00, "line_items": [{"description": "Office chairs", "quantity": 3, "unit_price": 120.00}]}
+      # The one date in the message used for both fields.
+      - models: [claude-haiku-5-5]
+        text: |
+          {"vendor": "Pinecrest Furniture", "invoice_number": "A-77", "issue_date": "2027-01-31", "due_date": "2027-01-31", "currency": "USD", "total": 360.00, "line_items": [{"description": "Office chairs", "quantity": 3, "unit_price": 120.00}]}
