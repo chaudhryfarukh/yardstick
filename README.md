@@ -115,10 +115,20 @@ does not pass a model on a lucky draw from a small suite.
 | `json_schema` | output parses and validates (JSON Schema 2020-12) | the schema in the scorer |
 | `json_fields` | fields match by dotted path, with numeric tolerance | `expected.fields` |
 | `numeric` | a number (last in text, JSON path or regex group) is within tolerance | `expected.value` |
+| `chrf` | character n-gram F-score (chrF; chrF++ with `word_order: 2`) is at least `pass_at` | `expected.reference`, one or a list |
+| `bleu` | sentence-level BLEU (`tokenize: 13a` or `intl`) is at least `pass_at` | `expected.reference`, one or a list |
 | `code` | hidden `test_*` functions pass in a sandboxed subprocess | `expected.tests` |
 | `judge` | an LLM grades against a rubric at or above `pass_at` | `expected.reference` (optional) |
 | `pairwise` | an LLM, asked in both orders, prefers or ties with the reference | `expected.reference` |
 | `groundedness` | every claim in the output is supported by the given context | `vars.<context_var>` |
+
+`chrf` and `bleu` reproduce sacrebleu's definitions and defaults (the tests pin them to
+sacrebleu 2.6 output, Arabic included) without depending on it. They score each output on
+its own, since the case is the unit, so the mean is not a corpus BLEU and is not
+comparable with published ones. Prefer chrF: sentence BLEU is noisy on short outputs, and
+character n-grams cope with Arabic, where one word carries a pronoun, a preposition and
+an article. Neither has a default `pass_at`; no cut-off means "good enough" across
+languages.
 
 A scorer with nothing to check on a case is skipped for that case. Text scorers take a
 `normalize` list: `nfkc`, `casefold`, `whitespace`, `punctuation`, `arabic` (drops
@@ -134,7 +144,7 @@ which fails when the model misses the suite's `thresholds` (`--yardstick-fake` a
 offline). For anything else, mark a test and assert on the result:
 
 ```python
-@pytest.mark.yardstick("extraction.yaml", models=["sonnet"])   # relative to this file
+@pytest.mark.yardstick("extraction.yaml", models=["sonnet"])  # relative to this file
 def test_extraction_holds_up(yardstick_run):
     sonnet = yardstick_run.summary("sonnet")
     assert sonnet.pass_rate.low >= 0.8
