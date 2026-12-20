@@ -15,7 +15,7 @@ from yardstick.scorers.base import BaseScorer, ScoreResult, ScoringContext
 from yardstick.scorers.text import NormalizeStep, normalize
 
 _FENCE = re.compile(r"```(?:json|JSON)?\s*\n(.*?)```", re.DOTALL)
-_NUMBER = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?|[-+]?\.\d+")
+_NUMBER = re.compile(r"[-+]?(?:\d[\d,.]*\d|\d|\.\d+)")
 _MISSING = object()
 
 
@@ -60,13 +60,36 @@ def _lookup(data: Any, path: str) -> Any:
     return current
 
 
+def _decimal_mark(token: str) -> str | None:
+    if "," in token and "." in token:
+        return "," if token.rfind(",") > token.rfind(".") else "."
+    if token.count(",") == 1:
+        # "12,5" is a decimal comma; "1,250" is read as a thousands separator.
+        return "," if len(token) - token.index(",") - 1 != 3 else None
+    if token.count(".") == 1:
+        return "."
+    return None  # "1.234.567" or "1,234,567": separators only
+
+
 def parse_number(text: str) -> float | None:
-    """Last number in `text`, tolerant of thousands separators and Arabic-Indic digits."""
+    """Last number in `text`, read with either decimal mark and Arabic-Indic digits.
+
+    When both marks appear the later one is the decimal ("1.234,50" and "1,234.50" are
+    both 1234.5). A lone comma followed by exactly three digits is a thousands separator,
+    so "1,250" is 1250; a lone dot is always a decimal point, so "1.250" is 1.25.
+    """
     matches = _NUMBER.findall(normalize(text, ["nfkc", "digits"]))
     if not matches:
         return None
+    token = matches[-1]
+    mark = _decimal_mark(token)
+    if mark is None:
+        digits = re.sub(r"[,.]", "", token)
+    else:
+        whole, _, fraction = token.rpartition(mark)
+        digits = re.sub(r"[,.]", "", whole) + "." + fraction
     try:
-        return float(matches[-1].replace(",", ""))
+        return float(digits)
     except ValueError:
         return None
 
