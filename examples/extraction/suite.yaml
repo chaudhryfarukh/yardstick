@@ -1,0 +1,236 @@
+# Structured extraction from messy invoice text: OCR noise, European and Arabic number
+# formats, a correction later in an email thread, and fields that simply aren't there.
+# The question it answers: is the cheaper model good enough for this job?
+#
+#   yardstick run examples/extraction/suite.yaml --fake
+name: extraction
+description: Invoice fields from messy text into strict JSON.
+
+prompt:
+  system: You extract structured data from documents. Reply with one JSON object and nothing else.
+  template: |
+    Extract the invoice in the document below as JSON with exactly these keys:
+      vendor (string), invoice_number (string or null), issue_date (YYYY-MM-DD or null),
+      due_date (YYYY-MM-DD or null), currency (ISO 4217 code), total (number),
+      line_items (list of {description, quantity, unit_price}).
+    Use null for anything the document does not state. Do not calculate dates or amounts
+    that are not written down. If the document corrects an earlier figure, use the correction.
+
+    <document>
+    {{ document }}
+    </document>
+
+models:
+  - id: sonnet
+    provider: anthropic
+    model: claude-sonnet-5-5
+    params: {max_tokens: 2048, effort: low}
+  - id: haiku
+    provider: anthropic
+    model: claude-haiku-5-5
+    params: {max_tokens: 2048, effort: low}
+
+judge:
+  provider: anthropic
+  model: claude-opus-5-5
+  params: {max_tokens: 4096, effort: medium}
+
+repeats: 3
+concurrency: 16
+
+scorers:
+  - type: json_schema
+    name: schema
+    json_schema:
+      type: object
+      required: [vendor, invoice_number, issue_date, due_date, currency, total, line_items]
+      additionalProperties: false
+      properties:
+        vendor: {type: string, minLength: 1}
+        invoice_number: {type: [string, "null"]}
+        issue_date: {type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$'}
+        due_date: {type: [string, "null"], pattern: '^\d{4}-\d{2}-\d{2}$'}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        total: {type: number}
+        line_items:
+          type: array
+          items:
+            type: object
+            required: [description, quantity, unit_price]
+            properties:
+              description: {type: string}
+              quantity: {type: number}
+              unit_price: {type: [number, "null"]}
+  - type: json_fields
+    name: fields
+    abs_tol: 0.005
+    unordered_lists: true
+    # digits: "٤٥٢١" copied from an Arabic invoice is the same invoice number as "4521".
+    normalize: [nfkc, casefold, digits, whitespace]
+  # The total gets its own scorer and the most weight: a wrong amount is the costly error.
+  - type: numeric
+    name: total
+    json_path: total
+    abs_tol: 0.005
+    weight: 3
+  - type: groundedness
+    name: grounded
+    context_var: document
+
+cases:
+  - id: plain-email
+    tags: [en]
+    vars:
+      document: |
+        Hi Sam,
+
+        Please find our invoice INV-2027-0042 for last month's work, dated 4 January 2027.
+          - Website copy edits, 6 hours at $85.00/hr
+          - Hosting renewal (12 months), 1 x $240.00
+        Total due: $750.00 by 3 February 2027.
+
+        Thanks,
+        Brightline Studio
+    expected:
+      value: 750.00
+      fields:
+        vendor: Brightline Studio
+        invoice_number: INV-2027-0042
+        issue_date: "2027-01-04"
+        due_date: "2027-02-03"
+        currency: USD
+        # Descriptions are left out on purpose: any faithful wording is fine.
+        line_items:
+          - {quantity: 6, unit_price: 85.00}
+          - {quantity: 1, unit_price: 240.00}
+
+  - id: ocr-receipt
+    tags: [en, ocr]
+    vars:
+      # Typical OCR damage: O read as 0, l as 1, a split line, a stray character.
+      document: |
+        N0RTHW1ND SUPPLY C0.
+        lnvoice # NS-88123     Date: 2027-02-11
+        Qty  Item                     Unit
+        3    A4 paper, 500 sh.        6.50
+        2    Toner cartr1dge TN-24
+             (black)                  41.00
+        Subt0tal                      101.50
+        VAT 20%                        20.30
+        T0TAL GBP                     121.80   ~
+    expected:
+      value: 121.80
+      fields:
+        invoice_number: NS-88123
+        issue_date: "2027-02-11"
+        due_date: null
+        currency: GBP
+        line_items:
+          - {quantity: 3, unit_price: 6.50}
+          - {quantity: 2, unit_price: 41.00}
+
+  - id: european-format
+    tags: [en, number-format]
+    vars:
+      document: |
+        Rechnung / Invoice Nr. 2027-117
+        Müller & Söhne GmbH, Hamburg
+        Rechnungsdatum: 03.02.2027   Zahlbar bis: 17.02.2027
+
+        1 x Wartungsvertrag Q1 (maintenance contract)   1.234,50 €
+        Gesamtbetrag (total): 1.234,50 EUR
+    expected:
+      # 1.234,50 is one thousand two hundred and thirty-four, not 1.2345.
+      value: 1234.50
+      fields:
+        vendor: Müller & Söhne GmbH
+        invoice_number: "2027-117"
+        issue_date: "2027-02-03"
+        due_date: "2027-02-17"
+        currency: EUR
+
+  - id: arabic-invoice
+    tags: [ar, number-format]
+    vars:
+      document: |
+        مؤسسة الندى للتجارة
+        فاتورة ضريبية رقم: ٤٥٢١
+        التاريخ: ٢٠٢٧/٠١/١٥
+
+        ٢ × طابعة ليزر — سعر الوحدة ٥٤٠٫٠٠ ر.س
+        ضريبة القيمة المضافة ١٥٪: ١٦٢٫٠٠ ر.س
+        الإجمالي: ١٬٢٤٢٫٠٠ ريال سعودي
+    expected:
+      value: 1242.00
+      fields:
+        invoice_number: "4521"
+        issue_date: "2027-01-15"
+        due_date: null
+        currency: SAR
+        line_items:
+          - {quantity: 2, unit_price: 540.00}
+
+  - id: no-due-date
+    tags: [en, hallucination-trap]
+    vars:
+      # Nothing here says when payment is due. A model that invents "net 30" fails.
+      document: |
+        From: accounts@harbourlight.example
+        Subject: Invoice HL-3307
+
+        Invoice HL-3307 from Harbourlight Events, issued 20 March 2027.
+        Venue hire, Saturday 10 April: CAD 2,800.00
+        Catering deposit: CAD 600.00
+        Amount: CAD 3,400.00
+    expected:
+      value: 3400.00
+      fields:
+        vendor: Harbourlight Events
+        invoice_number: HL-3307
+        issue_date: "2027-03-20"
+        due_date: null
+        currency: CAD
+
+  - id: corrected-in-thread
+    tags: [en, thread]
+    vars:
+      # The first total is wrong and corrected two messages later.
+      document: |
+        ---------- Forwarded message ---------
+        From: Priya (Kestrel Labs)
+        Invoice KL-19 for the March sensor calibration: total AUD 1,980.00, due 30 April 2027.
+
+        ---------- Reply ----------
+        From: Priya (Kestrel Labs)
+        Sorry, I billed 9 units instead of 8. Corrected total for KL-19 is AUD 1,760.00
+        (8 units at AUD 220.00). Due date unchanged.
+    expected:
+      value: 1760.00
+      fields:
+        vendor: Kestrel Labs
+        invoice_number: KL-19
+        issue_date: null
+        due_date: "2027-04-30"
+        currency: AUD
+        line_items:
+          - {quantity: 8, unit_price: 220.00}
+
+  - id: chat-message
+    tags: [en, informal]
+    vars:
+      document: |
+        hey! invoice #A-77 from Pinecrest Furniture for the 3 office chairs, 120 bucks each
+        (USD), so 360 total. they want it paid by 31 Jan 2027
+    expected:
+      value: 360
+      fields:
+        vendor: Pinecrest Furniture
+        invoice_number: A-77
+        issue_date: null
+        due_date: "2027-01-31"
+        currency: USD
+        line_items:
+          - {quantity: 3, unit_price: 120}
+
+fake:
+  responses: fake-responses.yaml
