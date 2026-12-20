@@ -156,9 +156,18 @@ so `compare` and `report` never need the suite or the network.
 
 **The case is the unit.** Repeats of one case share its difficulty, so they are not
 independent observations. yardstick averages repeats within each case first and then
-resamples cases (10,000 bootstrap resamples, seeded from the suite) for the score
-interval. Resampling repeats as if they were separate cases would give intervals that
-look tighter than the evidence is.
+computes the score interval over cases. Resampling repeats as if they were separate
+cases would give intervals that look tighter than the evidence is.
+
+**The interval depends on the suite size.** Below 30 cases the score interval is a
+Student t interval; from 30 cases on it is a BCa bootstrap (bias-corrected and
+accelerated, 10,000 resamples seeded from the suite). Version 0.1 used the percentile
+bootstrap everywhere, which is too narrow on small suites: the bootstrap distribution of
+the mean has the plug-in variance (divisor n) and ignores the uncertainty in the
+standard error itself, which is what the t quantile pays for. From 30 cases on the
+methods are within a point of each other, and BCa puts its lower bound above the true
+mean less often, which is the error that matters when you gate on "at least X". Set
+`interval:` in the suite to force one method.
 
 **Score and pass rate answer different questions.** The score is the weighted mean of
 scorer values. A sample passes when every scorer that applies to it passes; a case
@@ -186,18 +195,26 @@ adjusted for multiplicity, so an interval can exclude zero while the Holm-adjust
 stays above alpha; the verdict follows the adjusted test.
 
 **How well this holds up, measured.** `scripts/calibration.py` simulates suites where
-the truth is known. One run, 2,000 simulated suites per row:
+the truth is known: per-case scores drawn from Beta(4, 1.5) (skewed towards 1, like most
+eval scores), and pass/fail averaged over 3 repeats (scores tied at 0, 1/3, 2/3 and 1).
+One run, 2,000 simulated suites per cell, on a 4-core Xeon VM (35 s). The arrows read
+"0.1 percentile bootstrap → 0.2 `auto`":
 
 | Check (target) | 10 cases | 30 cases | 100 cases |
 |---|---|---|---|
-| Bootstrap 95% interval covers the true mean score (0.95) | 0.891 | 0.929 | 0.944 |
-| Wilson 95% interval covers the true pass rate, p = 0.85 (0.95) | 0.950 | 0.968 | 0.940 |
-| Sign-flip test, false positives at alpha 0.05 (at most 0.05) | 0.057 | 0.051 | 0.049 |
-| McNemar test, false positives at alpha 0.05 (at most 0.05) | 0.003 | 0.021 | 0.028 |
+| Score interval covers the true mean, Beta scores (0.95) | 0.898 → 0.939 | 0.934 → 0.936 | 0.943 → 0.942 |
+| Score interval covers the true mean, 3 repeats of pass/fail (0.95) | 0.889 → 0.930 | 0.930 → 0.938 | 0.940 → 0.940 |
+| Lower bound above the true mean, Beta scores (0.025) | 0.071 → 0.047 | 0.043 → 0.035 | 0.034 → 0.033 |
+| Wilson interval covers the true pass rate, p = 0.85 (0.95) | 0.954 | 0.959 | 0.933 |
+| Sign-flip test, false positives at alpha 0.05 (at most 0.05) | 0.043 | 0.058 | 0.051 |
+| McNemar test, false positives at alpha 0.05 (at most 0.05) | 0.002 | 0.020 | 0.029 |
 
-The percentile bootstrap is too narrow on small suites, and McNemar is conservative:
-on 10 cases it almost never fires. Both are reasons to write more cases, not to trust
-small suites more.
+At 10 cases the t interval recovers most of the missing coverage, at the price of an
+interval about a fifth wider, which is the honest width. Its lower bound is still above
+the true mean about twice as often as it should be, and McNemar is conservative: on 10
+cases it almost never fires. Both are reasons to write more cases, not to trust small
+suites more. The false-positive rates move by about a point between runs of the script
+(2,000 trials give a standard error of 0.005).
 
 **The judge is measured, not trusted.**
 
@@ -304,8 +321,9 @@ process group. Which limits the OS accepted is recorded with each result.
   network connections, and can forge its own results file. A process running as root can
   raise its own limits. Score untrusted models' code inside a container or VM with no
   credentials and no network. It needs Linux or macOS.
-- Small suites get optimistic score intervals and pass-rate tests with little power
-  (see the calibration table).
+- Small suites still get slightly optimistic score intervals (0.930 coverage at 10
+  cases with tied scores) and pass-rate tests with little power (see the calibration
+  table).
 - Judge prompts reduce prompt injection from graded responses but can't rule it out.
 - Single-turn text prompts only: no multi-turn conversations, tool use or images.
 - Costs come from `src/yardstick/pricing.yaml` (Anthropic list prices as of 2026-11-03),
@@ -316,8 +334,6 @@ process group. Which limits the OS accepted is recorded with each result.
 
 ## Roadmap
 
-- A small-sample interval (BCa or studentised bootstrap) to fix the undercoverage below
-  30 cases.
 - Judge calibration against a human-labelled subset, reported next to self-agreement.
 - Multi-turn and tool-use cases.
 - Batch API support for large suites at half price.
