@@ -19,6 +19,7 @@ import hashlib
 import json
 import random
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,9 @@ class JudgeBehaviour(BaseModel):
 class FakeScript(BaseModel):
     model_config = ConfigDict(extra="forbid")
     seed: int = 0
+    # Sleep for each simulated latency, so concurrency limits, the progress display and
+    # wall time behave as in a real run. Off by default to keep tests and demos fast.
+    realtime: bool = False
     profiles: dict[str, LatencyProfile] = Field(default_factory=dict)
     judge: JudgeBehaviour = Field(default_factory=JudgeBehaviour)
     rules: list[Rule] = Field(default_factory=list)
@@ -118,8 +122,11 @@ class FakeProvider:
     cache_identity = "fake"
     cacheable = False  # it is already deterministic, and caching would hide script edits
 
-    def __init__(self, script: FakeScript) -> None:
+    def __init__(
+        self, script: FakeScript, *, sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    ) -> None:
         self.script = script
+        self._sleep = sleep
 
     async def complete(self, request: Request) -> Completion:
         await asyncio.sleep(0)  # yield, so concurrency in tests behaves like real I/O
@@ -135,9 +142,13 @@ class FakeProvider:
 
         output_tokens = approx_tokens(text)
         profile = self.script.profiles.get(request.model, LatencyProfile())
-        latency_ms = (profile.base_ms + profile.per_token_ms * output_tokens) * rng.uniform(
-            0.8, 1.3
+        # Right-skewed jitter: most calls near the profile, a few much slower, as real
+        # APIs behave under load.
+        latency_ms = (profile.base_ms + profile.per_token_ms * output_tokens) * min(
+            3.0, rng.lognormvariate(0.0, 0.25)
         )
+        if self.script.realtime:
+            await self._sleep(latency_ms / 1000)
         return Completion(
             text=text,
             input_tokens=approx_tokens((request.system or "") + request.prompt),
@@ -199,7 +210,7 @@ class FakeProvider:
         return json.dumps({"reasoning": why, "winner": winner})
 
     def _groundedness(self, prompt: str) -> str:
-        context = extract_section(prompt, "context") or ""
+        context = normalize(extract_section(prompt, "context") or "", ("nfkc", "digits"))
         response = extract_section(prompt, "response") or ""
         context_words = _words(context)
         context_numbers = {
@@ -245,6 +256,7 @@ def _date_forms(year: int, month: int, day: int) -> list[str]:
     name = _MONTHS[month - 1]
     return [
         f"{year}-{month:02}-{day:02}",
+        f"{year}/{month:02}/{day:02}",
         f"{day:02}/{month:02}/{year}",
         f"{day}/{month}/{year}",
         f"{day:02}.{month:02}.{year}",
@@ -269,7 +281,32 @@ def _supported(
     number = parse_number(value)
     if number is not None and re.fullmatch(r"\s*-?[\d.,٠-٩٫٬]+\s*", value):
         return any(abs(number - n) < 0.005 for n in context_numbers)
-    words = _words(value)
+    code = value.strip().upper()
+    if code in _CURRENCY_HINTS:
+        lowered = context.casefold()
+        return any(hint in lowered for hint in (code.casefold(), *_CURRENCY_HINTS[code]))
+    words = {_ocr_fold(w) for w in _words(value)}
     if not words:
         return True
-    return len(words & context_words) / len(words) >= 0.7
+    return len(words & {_ocr_fold(w) for w in context_words}) / len(words) >= 0.7
+
+
+# Enough for the example suites. A real judge knows that "$" next to "CAD" means CAD;
+# this table only stops the heuristic from flagging every symbol-only currency.
+_CURRENCY_HINTS: dict[str, tuple[str, ...]] = {
+    "USD": ("$", "us dollar", "bucks"),
+    "EUR": ("€", "euro"),
+    "GBP": ("£", "pound"),
+    "SAR": ("ر.س", "ريال سعودي"),
+    "AED": ("د.إ", "درهم"),
+    "CAD": ("c$",),
+    "AUD": ("a$",),
+}
+
+
+def _ocr_fold(word: str) -> str:
+    # OCR confuses 0/o and 1/l/i; fold them so "N0RTHW1ND" supports "Northwind".
+    return word.translate(_OCR_TABLE)
+
+
+_OCR_TABLE = str.maketrans("01i", "oll")
