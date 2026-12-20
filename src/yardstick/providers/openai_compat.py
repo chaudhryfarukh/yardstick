@@ -51,7 +51,10 @@ class OpenAICompatProvider:
     ) -> None:
         base_url = (spec.base_url or DEFAULT_BASE_URL).rstrip("/")
         self.cache_identity = f"openai:{base_url}"
-        api_key = os.environ.get(spec.api_key_env or "OPENAI_API_KEY")
+        # OPENAI_API_KEY is only a default for OpenAI itself: sending it to whatever
+        # base_url a suite names would hand an OpenAI key to a third party.
+        key_env = spec.api_key_env or ("OPENAI_API_KEY" if base_url == DEFAULT_BASE_URL else None)
+        api_key = os.environ.get(key_env) if key_env else None
         if spec.api_key_env and not api_key:
             raise ProviderError(f"environment variable {spec.api_key_env} is not set", fatal=True)
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
