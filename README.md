@@ -124,12 +124,13 @@ Persian digits and separators to ASCII). Numbers are read with either decimal ma
 ## How it fits together
 
 ```mermaid
-flowchart LR
+flowchart TD
     suite["suite.yaml + cases"] --> runner["runner: render all prompts, then fan out"]
     runner --> limit["one concurrency limit for model and judge calls"]
     limit --> cache[("response cache")]
     cache -- miss --> providers
     subgraph providers [providers]
+        direction LR
         claude["Anthropic SDK"]
         compat["OpenAI-compatible over httpx, jittered retries"]
         fake["fake script, deterministic"]
