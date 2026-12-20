@@ -450,11 +450,14 @@ src/yardstick/
   cli.py          run, compare, report
   suite.py        suite loading and validation
   runner.py       concurrency, caching, scoring, error policy
+  journal.py      JSON Lines sample stream and resume
+  pytest_plugin.py  --yardstick option, marker and fixture
   providers/      claude.py, openai_compat.py, fake.py
-  scorers/        text, structured, code, judge
-  stats.py        bootstrap, Wilson, sign-flip, McNemar, Holm, Krippendorff
-  summary.py      per-model and per-case summaries
-  compare.py      paired comparison of two runs
+  scorers/        text, structured, overlap (chrF, BLEU), code, judge, refusal
+  stats.py        t, BCa and percentile intervals, Wilson, sign-flip, McNemar, Holm,
+                  Krippendorff
+  summary.py      per-model and per-case summaries, thresholds
+  compare.py      paired comparison of two runs, per-case changes
   report/         HTML template, SVG charts, word diffs of flipped cases
 examples/         translation (Arabic-English), extraction, coding, safety, ci
 ```
