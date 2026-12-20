@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from yardstick import stats
 from yardstick.errors import RunFileError
 from yardstick.results import RunResult
+from yardstick.stats import IntervalMethod
 from yardstick.summary import CaseSummary, case_summaries
 
 Metric = Literal["score", "pass_rate"]
@@ -42,6 +43,7 @@ class MetricComparison(BaseModel):
 class Comparison(BaseModel):
     alpha: float
     min_effect: float
+    interval: IntervalMethod = "auto"
     metrics: list[MetricComparison]
     warnings: list[str] = Field(default_factory=list)
 
@@ -62,9 +64,12 @@ def compare_runs(
     alpha: float = 0.05,
     min_effect: float = 0.0,
     models: list[str] | None = None,
+    interval: IntervalMethod | None = None,
     seed: int | None = 0,
     resamples: int = stats.DEFAULT_RESAMPLES,
 ) -> Comparison:
+    """Paired comparison per shared model. `interval` defaults to the candidate's."""
+    method = interval or candidate.interval
     base_models = {m.label: m for m in base.models}
     cand_models = {m.label: m for m in candidate.models}
     shared = [label for label in base_models if label in cand_models]
@@ -107,8 +112,9 @@ def compare_runs(
         base_scores = [b[i].score or 0.0 for i in ids]
         cand_scores = [c[i].score or 0.0 for i in ids]
         diff = stats.paired_difference(
-            base_scores, cand_scores, seed=seed, resamples=resamples, bounds=(-1.0, 1.0)
-        )
+            base_scores, cand_scores, method=method, seed=seed, resamples=resamples,
+            bounds=(-1.0, 1.0),
+        )  # fmt: skip
         metrics.append(
             MetricComparison(
                 model=label,
@@ -131,22 +137,22 @@ def compare_runs(
         newly_passing = [
             i for i, bp, cp in zip(ids, base_pass, cand_pass, strict=True) if cp and not bp
         ]
-        # The bootstrap gives the interval; McNemar gives the p-value, since it is exact
-        # for paired binary outcomes and uses only the cases that changed.
-        interval = stats.paired_difference(
-            [float(x) for x in base_pass], [float(x) for x in cand_pass], seed=seed,
-            resamples=resamples, bounds=(-1.0, 1.0),
+        # The paired interval comes from stats; McNemar gives the p-value, since it is
+        # exact for paired binary outcomes and uses only the cases that changed.
+        flips = stats.paired_difference(
+            [float(x) for x in base_pass], [float(x) for x in cand_pass], method=method,
+            seed=seed, resamples=resamples, bounds=(-1.0, 1.0),
         )  # fmt: skip
         metrics.append(
             MetricComparison(
                 model=label,
                 metric="pass_rate",
                 n=len(ids),
-                base=interval.base_mean,
-                candidate=interval.candidate_mean,
-                diff=interval.diff,
-                low=interval.low,
-                high=interval.high,
+                base=flips.base_mean,
+                candidate=flips.candidate_mean,
+                diff=flips.diff,
+                low=flips.low,
+                high=flips.high,
                 p_value=stats.mcnemar_exact(len(newly_failing), len(newly_passing)),
                 newly_failing=newly_failing,
                 newly_passing=newly_passing,
@@ -160,4 +166,6 @@ def compare_runs(
         significant = adjusted < alpha
         metric.regression = significant and metric.diff < -min_effect
         metric.improvement = significant and metric.diff > min_effect
-    return Comparison(alpha=alpha, min_effect=min_effect, metrics=metrics, warnings=warnings)
+    return Comparison(
+        alpha=alpha, min_effect=min_effect, interval=method, metrics=metrics, warnings=warnings
+    )

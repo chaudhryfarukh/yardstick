@@ -143,8 +143,9 @@ def summarize(
             # One value per case: repeats are averaged first (see stats.py).
             case_scores = [c.score for c in scored_cases if c.score is not None]
             score = stats.mean_interval(
-                case_scores, resamples=resamples, seed=seed, bounds=(0.0, 1.0)
-            )
+                case_scores, method=run.interval, resamples=resamples, seed=seed,
+                bounds=(0.0, 1.0),
+            )  # fmt: skip
             passed = sum(1 for c in scored_cases if c.passed)
             pass_rate = stats.wilson_interval(passed, len(scored_cases))
 

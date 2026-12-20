@@ -142,6 +142,20 @@ async def test_rerun_is_served_from_cache_and_replay_mode_needs_it(suite_path, t
         )
 
 
+async def test_the_suite_interval_method_is_recorded_and_used(suite_path):
+    text = suite_path.read_text(encoding="utf-8") + "interval: percentile\n"
+    suite_path.write_text(text, encoding="utf-8")
+    run = await run_suite(load_suite(suite_path), RunOptions(repeats=1))
+    assert run.interval == "percentile"
+    steady, _ = summarize(run, resamples=200)
+    assert steady.score is not None
+    assert steady.score.method == "percentile"
+    run.interval = "auto"
+    steady, _ = summarize(run, resamples=200)
+    assert steady.score is not None
+    assert steady.score.method == "t"  # 3 cases
+
+
 async def test_fake_flag_swaps_providers(suite_path):
     text = suite_path.read_text(encoding="utf-8").replace("provider: fake", "provider: anthropic")
     suite_path.write_text(text, encoding="utf-8")

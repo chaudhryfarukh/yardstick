@@ -202,6 +202,7 @@ async def run_suite(
         finished_at=datetime.now(UTC),
         repeats=repeats,
         seed=suite.seed,
+        interval=suite.interval,
         models=[_info(m, suite.params_for(m)) for m in models],
         judge=_info(judge_spec, judge_spec.params) if judge_spec else None,
         scorers=[ScorerInfo(name=s.name, type=s.type, weight=s.weight) for s in suite.scorers],

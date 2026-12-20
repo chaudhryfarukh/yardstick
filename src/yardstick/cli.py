@@ -31,7 +31,7 @@ from yardstick.pricing import load_pricing
 from yardstick.report import render_report
 from yardstick.results import load_run, save_run
 from yardstick.runner import RunOptions, run_suite
-from yardstick.stats import Interval
+from yardstick.stats import Interval, IntervalMethod
 from yardstick.suite import load_suite
 from yardstick.summary import ModelSummary, summarize
 
@@ -49,6 +49,13 @@ class CacheChoice(StrEnum):
     refresh = "refresh"
     off = "off"
     only = "only"
+
+
+class IntervalChoice(StrEnum):
+    auto = "auto"
+    t = "t"
+    bca = "bca"
+    percentile = "percentile"
 
 
 EXIT_REGRESSION = 1
@@ -229,9 +236,10 @@ def run(
         path = output or Path("runs") / f"{suite.name}-{stamp}.json"
         save_run(result, path, summary=[s.model_dump(mode="json") for s in summaries])
 
+        methods = sorted({s.score.method for s in summaries if s.score is not None})
         title = (
             f"{suite.name}: {len(suite.cases)} cases x {result.repeats} repeats "
-            "(intervals are 95% CIs)"
+            f"(95% CIs; score: {', '.join(methods) or '-'}, pass rate: wilson)"
         )
         out.print(_summary_table(title, summaries))
         for note in _judge_notes(summaries):
@@ -285,12 +293,17 @@ def compare(
         list[str] | None, typer.Option("--model", "-m", help="Only this model id (repeatable)")
     ] = None,
     json_out: Annotated[Path | None, typer.Option("--json", help="Write the comparison")] = None,
+    interval: Annotated[
+        IntervalChoice | None,
+        typer.Option(help="Interval for the differences (default: the candidate run's)"),
+    ] = None,
 ) -> None:
     """Compare two runs. Exits 1 when a regression is statistically significant."""
     with _user_errors():
+        method: IntervalMethod | None = interval.value if interval else None
         comparison = compare_runs(
             load_run(base), load_run(candidate), alpha=alpha, min_effect=min_effect,
-            models=model or None,
+            models=model or None, interval=method,
         )  # fmt: skip
         for warning in comparison.warnings:
             err.print(f"[yellow]warning:[/] {warning}", highlight=False)

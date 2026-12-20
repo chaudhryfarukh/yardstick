@@ -100,7 +100,9 @@ cases:                       # inline, or a path to a .yaml or .jsonl file
 
 Templates are Jinja2 with strict undefined variables, and every prompt is rendered
 before the first model call, so a typo in a case costs nothing. Unknown keys anywhere in
-the file are errors, reported with their location.
+the file are errors, reported with their location. `interval:` picks how score intervals
+are computed (`auto`, `t`, `bca` or `percentile`; see [Methodology](#methodology)) and is
+recorded in the run file.
 
 | Scorer | Passes when | Reads from the case |
 |---|---|---|
@@ -326,7 +328,7 @@ process group. Which limits the OS accepted is recorded with each result.
 | Command | Does |
 |---|---|
 | `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
-| `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--json FILE]` | paired comparison; exits 1 on a significant regression |
+| `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--interval M] [--json FILE]` | paired comparison; exits 1 on a significant regression |
 | `yardstick report RUN [--baseline RUN] [-o FILE]` | writes a self-contained HTML report |
 | `yardstick -v` / `--log-json` | info logs, or JSON lines on stderr for CI |
 

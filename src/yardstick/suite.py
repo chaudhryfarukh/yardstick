@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError,
 from yardstick.errors import SuiteError, describe
 from yardstick.scorers import Scorer
 from yardstick.spec import Case, ModelSpec
+from yardstick.stats import IntervalMethod
 
 # StrictUndefined: a typo in a variable name should stop the run, not send the model a
 # prompt with a blank where the input should be.
@@ -44,6 +45,8 @@ class Suite(BaseModel):
     repeats: int = Field(1, ge=1, le=100)
     concurrency: int = Field(4, ge=1, le=256)
     seed: int = 0
+    # How score intervals are computed; `auto` is t below 30 cases, BCa from there on.
+    interval: IntervalMethod = "auto"
     scorers: list[Scorer] = Field(min_length=1)
     cases: list[Case] = Field(min_length=1)
     fake: FakeSpec | None = None

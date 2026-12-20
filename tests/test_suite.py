@@ -76,6 +76,7 @@ def test_hash_changes_when_the_prompt_changes(tmp_path):
         (lambda s: s.replace("{{ country }}?", "{{ country ?"), "prompt template"),
         (lambda s: s + "temprature: 0\n", "temprature"),
         (lambda s: s.replace("provider: anthropic", "provider: gemini"), "models.0.provider"),
+        (lambda s: s + "interval: wald\n", "interval"),
     ],
 )
 def test_validation_errors_point_at_the_problem(tmp_path, edit, message):
