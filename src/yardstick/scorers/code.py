@@ -55,7 +55,7 @@ for name, value in (("RLIMIT_AS", memory_bytes), ("RLIMIT_CPU", cpu_seconds),
 report = {"limits": applied, "load_error": None, "tests_error": None, "tests": []}
 
 def short(exc):
-    text = f"{type(exc).__name__}: {exc}"
+    text = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
     return text if len(text) <= 300 else text[:297] + "..."
 
 with open("tests.py", encoding="utf-8") as f:

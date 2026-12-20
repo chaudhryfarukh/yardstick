@@ -44,6 +44,9 @@ async def test_partial_credit_and_failure_detail():
     assert result.value == pytest.approx(2 / 3)
     assert not result.passed
     assert "test_punctuation" in result.detail
+    # A bare assert has no message; the detail shouldn't end in a dangling colon.
+    assert "test_punctuation: AssertionError" in result.detail
+    assert "AssertionError:" not in result.detail
 
 
 async def test_syntax_error_is_a_model_failure():
