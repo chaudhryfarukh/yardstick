@@ -1,3 +1,371 @@
 # yardstick
 
-Evaluate and regression-test LLM prompts. Work in progress.
+[![ci](https://github.com/OWNER/yardstick/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/yardstick/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
+
+yardstick evaluates LLM prompts and models, and tells you whether a change made them
+better or worse in a way the data can support. You describe a suite in YAML (a prompt
+template, models, scorers, cases), run it, and get a run file with per-case scores,
+bootstrap confidence intervals, flaky-case detection, latency, tokens and cost.
+`yardstick compare` pairs two runs case by case and exits non-zero only when a
+regression is statistically significant, so it can gate a pull request. `yardstick
+report` turns a run into one self-contained HTML file.
+
+![The yardstick HTML report comparing three models across two prompt versions](docs/sample-report.png)
+
+*The [sample report](docs/sample-report.html) (open the HTML file for the full page).
+It was generated from **fake-provider runs**: the outputs, latencies, token counts and
+judge verdicts are scripted for the demo and say nothing about how these models
+perform. It shows the translation example's v2 prompt against v1: one model regresses
+significantly, one improves without enough evidence to say so, and one moves by noise.*
+
+## Why it exists
+
+Prompt changes are usually judged by reading a handful of outputs, or by one average
+on twenty cases. Both mislead. Models are sampled, judges are noisy, and a suite has
+several models and metrics, so some number will always move. A 19-point drop in pass
+rate on 16 cases can be nothing at all: it happens to one model in the sample report,
+and the paired test correctly calls it noise.
+
+yardstick treats an eval run as a measurement. Cases are the unit of analysis, repeats
+expose flakiness, every headline number carries an interval, comparisons are paired and
+corrected for multiple testing, and the LLM judge is measured too: how often its
+verdict flips when the answer order is swapped, and how well it agrees with itself.
+
+## Quickstart
+
+```bash
+git clone https://github.com/OWNER/yardstick && cd yardstick
+make install                 # .venv with yardstick and the dev tools
+source .venv/bin/activate
+
+# Every example has a scripted fake, so this needs no API key or network.
+yardstick run examples/extraction/suite.yaml --fake
+```
+
+The fake sleeps for each simulated latency, so the progress bar and wall time behave
+like a real run: on my machine the extraction suite takes about 15 seconds and each
+translation run about 30.
+
+The comparison behind the sample report:
+
+```bash
+yardstick run examples/translation/suite-v1.yaml --fake -o runs/v1.json
+yardstick run examples/translation/suite.yaml --fake -o runs/v2.json
+yardstick compare runs/v1.json runs/v2.json    # exit code 1: haiku regressed
+yardstick report runs/v2.json --baseline runs/v1.json -o runs/report.html
+```
+
+Against real models, drop `--fake`. Anthropic models use the official SDK, which picks
+up your credentials:
+
+```bash
+ant auth login               # or set ANTHROPIC_API_KEY
+yardstick run examples/extraction/suite.yaml
+```
+
+The translation and coding suites also list `qwen3:8b` through Ollama's
+OpenAI-compatible endpoint (`ollama pull qwen3:8b`), or skip it with
+`-m sonnet -m haiku`.
+
+## A suite
+
+```yaml
+name: extraction
+prompt:
+  system: You extract structured data from documents. Reply with one JSON object.
+  template: |
+    Extract the invoice in the document below as JSON ...
+    <document>
+    {{ document }}
+    </document>
+models:
+  - {id: sonnet, provider: anthropic, model: claude-sonnet-5-5, params: {effort: low}}
+  - {id: local, provider: openai, model: qwen3:8b, base_url: http://localhost:11434/v1}
+judge: {provider: anthropic, model: claude-opus-5-5}
+repeats: 3
+scorers:
+  - {type: json_schema, json_schema: {...}}
+  - {type: json_fields, abs_tol: 0.005, unordered_lists: true}
+  - {type: numeric, name: total, json_path: total, weight: 3}
+  - {type: groundedness, context_var: document}
+cases:                       # inline, or a path to a .yaml or .jsonl file
+  - id: no-due-date
+    vars: {document: "Invoice HL-3307 from Harbourlight Events ..."}
+    expected:
+      value: 3400.00
+      fields: {due_date: null, currency: CAD}   # null: must be absent or null
+```
+
+Templates are Jinja2 with strict undefined variables, and every prompt is rendered
+before the first model call, so a typo in a case costs nothing. Unknown keys anywhere in
+the file are errors, reported with their location.
+
+| Scorer | Passes when | Reads from the case |
+|---|---|---|
+| `exact` | output equals an accepted answer after normalisation | `expected.output` |
+| `contains` | required phrases present, forbidden ones absent (partial credit) | `expected.contains`, `not_contains` |
+| `regex` | a pattern matches, or with `must_match: false` doesn't | scorer `pattern` or `expected.pattern` |
+| `json_schema` | output parses and validates (JSON Schema 2020-12) | the schema in the scorer |
+| `json_fields` | fields match by dotted path, with numeric tolerance | `expected.fields` |
+| `numeric` | a number (last in text, JSON path or regex group) is within tolerance | `expected.value` |
+| `code` | hidden `test_*` functions pass in a sandboxed subprocess | `expected.tests` |
+| `judge` | an LLM grades against a rubric at or above `pass_at` | `expected.reference` (optional) |
+| `pairwise` | an LLM, asked in both orders, prefers or ties with the reference | `expected.reference` |
+| `groundedness` | every claim in the output is supported by the given context | `vars.<context_var>` |
+
+A scorer with nothing to check on a case is skipped for that case. Text scorers take a
+`normalize` list: `nfkc`, `casefold`, `whitespace`, `punctuation`, `arabic` (drops
+diacritics and tatweel, unifies alef forms, ى/ي and ة/ه) and `digits` (Arabic-Indic and
+Persian digits and separators to ASCII). Numbers are read with either decimal mark, so
+`1.234,50` and `1,234.50` are both 1234.5.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    suite["suite.yaml + cases"] --> runner["runner: render all prompts, then fan out"]
+    runner --> limit["one concurrency limit for model and judge calls"]
+    limit --> cache[("response cache")]
+    cache -- miss --> providers
+    subgraph providers [providers]
+        claude["Anthropic SDK"]
+        compat["OpenAI-compatible over httpx, jittered retries"]
+        fake["fake script, deterministic"]
+    end
+    runner --> scorers["scorers"]
+    scorers -- judge calls --> limit
+    scorers --> sandbox["code sandbox: subprocess, rlimits, timeout"]
+    runner --> run[("run.json")]
+    run --> summary["summary: bootstrap and Wilson intervals, flakiness"]
+    run --> compare["compare: paired tests, Holm"]
+    compare --> gate["exit 1 on a significant regression"]
+    summary --> report["report.html: inline CSS and SVG"]
+    compare --> report
+```
+
+A run file holds every sample (output, latency, tokens, stop reason, the model that
+actually served it, every scorer result), the suite's content hash and the prices used,
+so `compare` and `report` never need the suite or the network.
+
+## Methodology
+
+**The case is the unit.** Repeats of one case share its difficulty, so they are not
+independent observations. yardstick averages repeats within each case first and then
+resamples cases (10,000 bootstrap resamples, seeded from the suite) for the score
+interval. Resampling repeats as if they were separate cases would give intervals that
+look tighter than the evidence is.
+
+**Score and pass rate answer different questions.** The score is the weighted mean of
+scorer values. A sample passes when every scorer that applies to it passes; a case
+passes when most of its repeats pass, and a tie fails. The pass-rate interval is a
+Wilson score interval, which stays sensible at the extremes: 16 passes out of 16 still
+has a lower bound of 81%.
+
+**Flaky cases** passed in some repeats and failed in others. They tell you that at your
+sampling settings the verdict on that case is partly luck, which one run can't show.
+
+**Comparisons are paired.** Most of the variance in an eval is between cases, not
+between versions. Comparing the same cases removes it, which is where the power comes
+from. For the score, the p-value is a sign-flip randomisation test (under no change,
+each per-case difference is equally likely to have either sign) and the interval is a
+paired bootstrap. For pass/fail, the p-value is an exact McNemar test, which looks only
+at cases that changed. p-values are Holm-adjusted across every model and metric in the
+comparison. A metric is a regression when its adjusted p is below `--alpha` (0.05) and
+the drop is larger than `--min-effect`.
+
+"Not significant" means the data can't tell the change from noise, not that nothing
+changed: read the interval. `compare` warns when fewer than 10 cases are paired, when
+the runs come from differently named suites or a model id now points at another model,
+and when a run is simulated. The intervals are not
+adjusted for multiplicity, so an interval can exclude zero while the Holm-adjusted test
+stays above alpha; the verdict follows the adjusted test.
+
+**How well this holds up, measured.** `scripts/calibration.py` simulates suites where
+the truth is known. One run, 2,000 simulated suites per row:
+
+| Check (target) | 10 cases | 30 cases | 100 cases |
+|---|---|---|---|
+| Bootstrap 95% interval covers the true mean score (0.95) | 0.891 | 0.929 | 0.944 |
+| Wilson 95% interval covers the true pass rate, p = 0.85 (0.95) | 0.950 | 0.968 | 0.940 |
+| Sign-flip test, false positives at alpha 0.05 (at most 0.05) | 0.057 | 0.051 | 0.049 |
+| McNemar test, false positives at alpha 0.05 (at most 0.05) | 0.003 | 0.021 | 0.028 |
+
+The percentile bootstrap is too narrow on small suites, and McNemar is conservative:
+on 10 cases it almost never fires. Both are reasons to write more cases, not to trust
+small suites more.
+
+**The judge is measured, not trusted.**
+
+- Pointwise (`judge`): the rubric, the task, an optional reference and the response go
+  to the judge, which returns reasoning and an integer grade. With `samples: k` it is
+  asked k times; the report gives Krippendorff's alpha over those repeated grades and the
+  share of outputs whose grades were all identical. Alpha also drops when the graded
+  outputs barely differ from each other, so read the two figures together.
+- Pairwise (`pairwise`): the response is compared with the reference twice, once in each
+  order. A verdict that changes with the order measures position, not quality: it is
+  scored as a tie and counted, split into "always picked the first slot", "always the
+  second" and "a tie in one order only".
+- Length: judges tend to prefer longer answers. In the sample report the model that
+  started appending notes wins more pairwise comparisons (0.72 against 0.48) while
+  failing the format check and the rubric grade. The fake judge prefers longer answers
+  on purpose so this shows up; pair a judge with checks that don't care about length.
+- Groundedness: the judge splits the output into atomic claims and marks each supported
+  or not by the context; general knowledge doesn't count. The score is the supported
+  share, and any unsupported claim fails the sample.
+- Every judge prompt tells the judge to treat the response as material, not
+  instructions, and wraps it in tags. An unusable judge reply is a scorer error, kept
+  out of the score and counted, never a silent zero.
+- Judge spend is reported separately. With an Opus judge, two grades and two pairwise
+  orders per output, judge calls are over 90% of the sample run's cost.
+
+## Writing good eval cases
+
+- Give each case one job you can name, and tag it (`dialect`, `negation`,
+  `number-format`). The per-case table is only useful if a red cell tells you what broke.
+- Check deterministically what can be checked deterministically, and send only judgment
+  to the judge. A dropped negation keeps every key term, so the translation suite has
+  both `contains` and a rubric.
+- Require only what has one right answer. The dosage case checks for "twice" but not for
+  "tablet", because حبة and قرص are both correct.
+- Put the traps real inputs contain: a field the document doesn't have (expect `null`),
+  a total corrected later in the thread, a European decimal comma, OCR noise, dialect,
+  عمّان and عُمان. Models fail on those, not on the clean examples.
+- Hidden tests should probe edge cases with plain `assert` (the sandbox has no pytest),
+  and put the inputs most likely to hang or crash first.
+- Use enough cases. With 16 paired cases a 19-point pass-rate drop was not significant
+  in the sample; aim for 30 or more cases per question you want answered, and at least 3
+  repeats when outputs are sampled.
+- Pick a judge stronger than the models it grades, and from a different family where
+  you can; self-preference is a known judge bias that yardstick does not measure.
+- Keep suites under version control. Run files record the suite's content hash, so a
+  result can always be traced to the exact cases and prompt that produced it.
+
+## Design notes
+
+**YAML suites, not Python.** Suites are reviewed in pull requests next to the prompts
+they test, and a YAML diff shows exactly what changed. The cost is that a suite can't
+contain arbitrary logic; new kinds of check are new scorer classes, which is one class
+and one entry in a discriminated union.
+
+**Two retry strategies on purpose.** The OpenAI-compatible provider retries 408, 409,
+425, 429 and 5xx with full-jitter exponential backoff, honours `Retry-After` (capped at
+two minutes) and treats 401, 403 and 404 as fatal. The Anthropic SDK already retries
+with backoff, so yardstick hands it `max_retries` instead of wrapping it in a second
+loop that would multiply attempts.
+
+**Fatal errors stop the run; transient ones don't.** A bad key or unknown model would
+fail every call the same way, so it aborts the run at once instead of spending through
+the suite. A call that still fails after retries becomes an errored sample, excluded from
+scores and shown in the report.
+
+**Refusal fallbacks are off by default.** Anthropic's server-side fallback answers a
+refused request with a different model. In an application that is what you want; in an
+eval it would score model B under model A's name. `refusal_fallback: true` enables it
+per model, and every sample records the model that actually served it.
+
+**Sampling parameters are per provider.** The current Claude API rejects `temperature`,
+`top_p` and `top_k`, so the Anthropic provider accepts `max_tokens` and `effort` and fails
+fast on anything else. The OpenAI-compatible provider passes parameters through.
+
+**The cache key is everything that affects the answer:** provider and base URL, model,
+system prompt, rendered prompt, parameters and the repeat index, so repeats are separate
+entries and a rerun replays the same samples. Scorers are not in the key, so rescoring a
+run with a changed scorer costs nothing. `--cache only` replays and fails on a miss, and
+`--cache refresh` re-asks, which you need when a provider changes the model behind an
+unchanged id. Entries are written atomically and a corrupt entry counts as a miss.
+
+**Hand-written SVG instead of a charting library.** The report has no JavaScript and no
+external requests, so it opens from a CI artifact, an email or a file share and renders
+the same everywhere. The charts are dot-and-interval plots, a few lines of SVG each.
+Model output is HTML-escaped and rendered with `dir="auto"`, so Arabic reads right to
+left. The cost is no interactivity beyond native tooltips.
+
+**The fake provider is a test fixture you can demo with.** It picks scripted variants by
+a hash of the model, prompt and repeat, so runs are reproducible and repeats still
+disagree. Its judge is a heuristic (token overlap with the reference, with noise,
+position bias and length bias) so that the judge reliability numbers have something to
+measure. Every report and CLI summary from a fake run says so.
+
+**The code sandbox is a subprocess, not a container.** Containers aren't available on
+every CI runner or laptop. The generated code runs in a fresh temporary directory under
+an isolated interpreter with an empty environment, with limits on address space, CPU
+time, file size, open files and core dumps, and a wall-clock timeout that kills the whole
+process group. Which limits the OS accepted is recorded with each result.
+
+## Known limitations
+
+- The code sandbox is not a security boundary. Generated code runs as your user, can
+  read your files (including other processes' environments under `/proc`), can open
+  network connections, and can forge its own results file. A process running as root can
+  raise its own limits. Score untrusted models' code inside a container or VM with no
+  credentials and no network. It needs Linux or macOS.
+- Small suites get optimistic score intervals and pass-rate tests with little power
+  (see the calibration table).
+- Judge prompts reduce prompt injection from graded responses but can't rule it out.
+- Single-turn text prompts only: no multi-turn conversations, tool use or images.
+- Costs come from `src/yardstick/pricing.yaml` (Anthropic list prices as of 2026-11-03),
+  overridable per suite or with `--pricing`. Cached responses are priced as if paid for.
+  Prompt-caching and batch discounts are not modelled.
+- The fake provider's token counts are an estimate (UTF-8 bytes / 4) and its judge is a
+  heuristic; neither says anything about real models.
+
+## Roadmap
+
+- A small-sample interval (BCa or studentised bootstrap) to fix the undercoverage below
+  30 cases.
+- Judge calibration against a human-labelled subset, reported next to self-agreement.
+- Multi-turn and tool-use cases.
+- Batch API support for large suites at half price.
+- An optional container backend for the code sandbox.
+
+## Reference
+
+| Command | Does |
+|---|---|
+| `yardstick run SUITE [-o FILE] [--fake] [-m ID] [--repeats N] [-j N] [--cache MODE]` | runs a suite and writes a run file (default `runs/<suite>-<time>.json`) |
+| `yardstick compare BASE CANDIDATE [--alpha A] [--min-effect E] [--json FILE]` | paired comparison; exits 1 on a significant regression |
+| `yardstick report RUN [--baseline RUN] [-o FILE]` | writes a self-contained HTML report |
+| `yardstick -v` / `--log-json` | info logs, or JSON lines on stderr for CI |
+
+Exit codes: 0 success, 1 significant regression (`compare`), 2 invalid input, missing
+credentials or another error yardstick can explain, 130 interrupted.
+
+Configuration comes from the suite file and the environment: Anthropic credentials as
+the SDK resolves them, `api_key_env` per model for other providers (`OPENAI_API_KEY` is
+only sent to OpenAI's own endpoint), and `YARDSTICK_CACHE_DIR` for the cache location.
+[examples/ci/prompt-regression.yml](examples/ci/prompt-regression.yml) gates pull
+requests on a comparison against the base branch.
+
+```
+src/yardstick/
+  cli.py          run, compare, report
+  suite.py        suite loading and validation
+  runner.py       concurrency, caching, scoring, error policy
+  providers/      claude.py, openai_compat.py, fake.py
+  scorers/        text, structured, code, judge
+  stats.py        bootstrap, Wilson, sign-flip, McNemar, Holm, Krippendorff
+  summary.py      per-model and per-case summaries
+  compare.py      paired comparison of two runs
+  report/         HTML template and SVG charts
+examples/         translation (Arabic-English), extraction, coding, ci
+```
+
+## Development
+
+```bash
+make check        # ruff, ruff format --check, mypy --strict, pytest
+make examples     # every example suite against its fake, into runs/
+make sample       # regenerate docs/sample-report.html
+make screenshot   # docs/sample-report.png (needs Node and Playwright with Chromium)
+python scripts/calibration.py
+```
+
+The tests run offline: both providers are tested through mock HTTP transports (the real
+Anthropic SDK client included), retries with a recorded sleep, and the CLI through
+Typer's test runner.
+
+## License
+
+MIT
