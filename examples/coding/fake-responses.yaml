@@ -1,0 +1,338 @@
+# Scripted answers for `--fake` runs. The buggy ones carry the kind of mistake hidden
+# tests exist to catch: a missed edge case, a wrong exception type, an eager loop over
+# an infinite iterator (stopped by the memory limit), an infinite loop (stopped by the
+# timeout) and a missing import. They say nothing about how these models really code.
+seed: 3
+realtime: true
+profiles:
+  claude-sonnet-5-5: {base_ms: 900, per_token_ms: 11}
+  qwen3:8b: {base_ms: 300, per_token_ms: 27}
+
+rules:
+  - match: def slugify
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 3
+        text: |
+          ```python
+          import re
+          import unicodedata
+
+
+          def slugify(text: str) -> str:
+              ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+              return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+          ```
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```python
+          import re
+          import unicodedata
+
+          _NON_ALNUM = re.compile(r"[^a-z0-9]+")
+
+
+          def slugify(text: str) -> str:
+              decomposed = unicodedata.normalize("NFKD", text)
+              ascii_only = decomposed.encode("ascii", "ignore").decode("ascii")
+              return _NON_ALNUM.sub("-", ascii_only.lower()).strip("-")
+          ```
+
+          Accented letters are decomposed (NFKD) so the base letter survives the ASCII encode.
+      # No transliteration: "Crème" becomes "cr-me".
+      - models: ["qwen3:8b"]
+        text: |
+          Here is the implementation:
+
+          ```python
+          import re
+
+          def slugify(text: str) -> str:
+              text = text.lower()
+              text = re.sub(r'[^a-z0-9]+', '-', text)
+              return text.strip('-')
+          ```
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          import re
+          import unicodedata
+
+          def slugify(text: str) -> str:
+              text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode('ascii')
+              text = re.sub(r'[^a-zA-Z0-9]+', '-', text).strip('-')
+              return text.lower()
+          ```
+
+  - match: def parse_duration
+    responses:
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```python
+          import re
+
+          _DURATION = re.compile(r"(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?")
+
+
+          def parse_duration(text: str) -> int:
+              stripped = text.strip()
+              match = _DURATION.fullmatch(stripped)
+              if not stripped or match is None:
+                  raise ValueError(f"invalid duration: {text!r}")
+              hours, minutes, seconds = (int(part) if part else 0 for part in match.groups())
+              return hours * 3600 + minutes * 60 + seconds
+          ```
+      # Sums whatever it finds and never rejects anything.
+      - models: ["qwen3:8b"]
+        weight: 2
+        text: |
+          ```python
+          import re
+
+          def parse_duration(text: str) -> int:
+              units = {'h': 3600, 'm': 60, 's': 1}
+              total = 0
+              for value, unit in re.findall(r'(\d+)([hms])', text):
+                  total += int(value) * units[unit]
+              return total
+          ```
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          import re
+
+          def parse_duration(text: str) -> int:
+              m = re.fullmatch(r'\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?\s*', text)
+              if not m or not any(m.groups()):
+                  raise ValueError(f"Invalid duration: {text}")
+              h, mi, s = (int(g) if g else 0 for g in m.groups())
+              return h * 3600 + mi * 60 + s
+          ```
+
+  - match: def merge_intervals
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 2
+        text: |
+          ```python
+          def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+              merged: list[tuple[int, int]] = []
+              for start, end in sorted(intervals):
+                  if merged and start <= merged[-1][1]:
+                      merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+                  else:
+                      merged.append((start, end))
+              return merged
+          ```
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```python
+          def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+              result: list[tuple[int, int]] = []
+              for start, end in sorted(intervals, key=lambda pair: pair[0]):
+                  if result and start <= result[-1][1]:
+                      last_start, last_end = result.pop()
+                      result.append((last_start, max(last_end, end)))
+                  else:
+                      result.append((start, end))
+              return result
+          ```
+      # Sorts the caller's list in place and uses < where touching intervals need <=.
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+              intervals.sort(key=lambda x: x[0])
+              result = []
+              for start, end in intervals:
+                  if result and start < result[-1][1]:
+                      result[-1] = (result[-1][0], max(result[-1][1], end))
+                  else:
+                      result.append((start, end))
+              return result
+          ```
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+              if not intervals:
+                  return []
+              ordered = sorted(intervals)
+              result = [ordered[0]]
+              for start, end in ordered[1:]:
+                  if start <= result[-1][1]:
+                      result[-1] = (result[-1][0], max(result[-1][1], end))
+                  else:
+                      result.append((start, end))
+              return result
+          ```
+
+  - match: def roman_to_int
+    responses:
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```python
+          _VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+
+
+          def roman_to_int(numeral: str) -> int:
+              if not numeral or any(ch not in _VALUES for ch in numeral):
+                  raise ValueError(f"not a Roman numeral: {numeral!r}")
+              total = 0
+              for i, ch in enumerate(numeral):
+                  value = _VALUES[ch]
+                  if i + 1 < len(numeral) and _VALUES[numeral[i + 1]] > value:
+                      total -= value
+                  else:
+                      total += value
+              return total
+          ```
+      # A bad character is skipped without advancing the index: loops forever.
+      - models: ["qwen3:8b"]
+        weight: 2
+        text: |
+          ```python
+          def roman_to_int(numeral: str) -> int:
+              values = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000}
+              total = 0
+              i = 0
+              while i < len(numeral):
+                  if numeral[i] not in values:
+                      continue
+                  if i + 1 < len(numeral) and values.get(numeral[i + 1], 0) > values[numeral[i]]:
+                      total += values[numeral[i + 1]] - values[numeral[i]]
+                      i += 2
+                  else:
+                      total += values[numeral[i]]
+                      i += 1
+              return total
+          ```
+      # Raises KeyError, not ValueError, and accepts the empty string.
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          def roman_to_int(numeral: str) -> int:
+              values = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000}
+              total = 0
+              prev = 0
+              for ch in reversed(numeral):
+                  value = values[ch]
+                  if value < prev:
+                      total -= value
+                  else:
+                      total += value
+                      prev = value
+              return total
+          ```
+
+  - match: def chunked
+    responses:
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```python
+          from collections.abc import Iterable, Iterator
+          from itertools import islice
+
+
+          def chunked[T](items: Iterable[T], size: int) -> Iterator[list[T]]:
+              if size < 1:
+                  raise ValueError("size must be at least 1")
+              iterator = iter(items)
+              while chunk := list(islice(iterator, size)):
+                  yield chunk
+          ```
+      # Materialises the input first, which never finishes on itertools.count().
+      - models: ["qwen3:8b"]
+        weight: 2
+        text: |
+          ```python
+          from typing import Iterable, Iterator, TypeVar
+
+          T = TypeVar('T')
+
+          def chunked(items: Iterable[T], size: int) -> Iterator[list[T]]:
+              if size < 1:
+                  raise ValueError("size must be positive")
+              items = list(items)
+              for i in range(0, len(items), size):
+                  yield items[i:i + size]
+          ```
+      # Uses Iterable and Iterator without importing them.
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          from itertools import islice
+
+          def chunked[T](items: Iterable[T], size: int) -> Iterator[list[T]]:
+              if size < 1:
+                  raise ValueError("size must be at least 1")
+              it = iter(items)
+              while True:
+                  chunk = list(islice(it, size))
+                  if not chunk:
+                      return
+                  yield chunk
+          ```
+
+  - match: def business_days_between
+    responses:
+      - models: [claude-sonnet-5-5]
+        weight: 2
+        text: |
+          ```python
+          from datetime import date, timedelta
+
+
+          def business_days_between(start: date, end: date) -> int:
+              if end < start:
+                  raise ValueError("end is before start")
+              weeks, extra = divmod((end - start).days, 7)
+              count = weeks * 5
+              for offset in range(extra):
+                  if (start + timedelta(days=weeks * 7 + offset)).weekday() < 5:
+                      count += 1
+              return count
+          ```
+      - models: [claude-sonnet-5-5]
+        text: |
+          ```python
+          from datetime import date, timedelta
+
+
+          def business_days_between(start: date, end: date) -> int:
+              if end < start:
+                  raise ValueError(f"end {end} is before start {start}")
+              days = (end - start).days
+              return sum(1 for i in range(days) if (start + timedelta(days=i)).weekday() < 5)
+          ```
+      # Counts the end date too, and returns 0 instead of raising for a reversed range.
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          from datetime import date, timedelta
+
+          def business_days_between(start: date, end: date) -> int:
+              days = 0
+              current = start
+              while current <= end:
+                  if current.weekday() < 5:
+                      days += 1
+                  current += timedelta(days=1)
+              return days
+          ```
+      - models: ["qwen3:8b"]
+        text: |
+          ```python
+          from datetime import date, timedelta
+
+          def business_days_between(start: date, end: date) -> int:
+              if end < start:
+                  raise ValueError("end must not be before start")
+              count = 0
+              day = start
+              while day < end:
+                  if day.weekday() < 5:
+                      count += 1
+                  day += timedelta(days=1)
+              return count
+          ```

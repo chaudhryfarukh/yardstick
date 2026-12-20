@@ -1,0 +1,5 @@
+# Prices for models the bundled table doesn't know, in USD per million tokens.
+# A self-hosted model has no per-token bill; put your hardware cost here if you want the
+# cost column to compare like with like.
+models:
+  "qwen3:8b": {input: 0, output: 0}

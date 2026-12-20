@@ -1,0 +1,237 @@
+# Python coding tasks scored by hidden tests that run in a sandboxed subprocess.
+# The model sees the signature and the spec, never the tests.
+#
+#   yardstick run examples/coding/suite.yaml --fake
+#
+# The tests are plain functions using assert: the sandbox interpreter runs in isolated
+# mode, so pytest isn't importable there. Read the sandbox notes in the README before
+# pointing this at a model you don't trust.
+name: coding
+description: Small standard-library Python functions with edge cases in hidden tests.
+
+prompt:
+  system: You are a senior Python engineer. You write correct, idiomatic, typed Python 3.12.
+  template: |
+    Write a Python function with this signature:
+
+        {{ signature }}
+
+    {{ spec }}
+
+    Use only the standard library. Reply with one ```python code block and no explanation.
+
+models:
+  - id: sonnet
+    provider: anthropic
+    model: claude-sonnet-5-5
+    params: {max_tokens: 4096, effort: medium}
+  - id: qwen-local
+    provider: openai
+    model: qwen3:8b
+    base_url: http://localhost:11434/v1
+    params: {max_tokens: 4096, temperature: 0.2}
+    timeout_s: 300
+
+repeats: 3
+concurrency: 8
+pricing: pricing.yaml
+
+scorers:
+  - type: code
+    name: hidden_tests
+    timeout_s: 5
+    memory_mb: 256
+
+cases:
+  - id: slugify
+    vars:
+      signature: "def slugify(text: str) -> str"
+      spec: >-
+        Lowercase the text, transliterate accented Latin letters to ASCII (é becomes e),
+        replace each run of characters that are not ASCII letters or digits with one
+        hyphen, and strip hyphens from both ends. Characters with no ASCII equivalent
+        are dropped.
+    expected:
+      tests: |
+        def test_basic():
+            assert slugify("Hello, World!") == "hello-world"
+
+        def test_accents_are_folded():
+            assert slugify("Crème Brûlée à la carte") == "creme-brulee-a-la-carte"
+
+        def test_runs_collapse_and_ends_are_trimmed():
+            assert slugify("  --Rock && Roll--  ") == "rock-roll"
+
+        def test_digits_survive():
+            assert slugify("Python 3.13 release notes") == "python-3-13-release-notes"
+
+        def test_non_latin_is_dropped():
+            assert slugify("مرحبا world") == "world"
+
+        def test_nothing_left():
+            assert slugify("") == ""
+            assert slugify("!!!") == ""
+
+  - id: parse-duration
+    vars:
+      signature: "def parse_duration(text: str) -> int"
+      spec: >-
+        Parse durations such as "1h30m", "45s", "2h 15m" or "1h5m3s" into a number of
+        seconds. The units are h, m and s, each at most once and in that order, with
+        optional whitespace between parts. Raise ValueError for anything else, including
+        an empty string.
+    expected:
+      tests: |
+        def _raises(fn, *args):
+            try:
+                fn(*args)
+            except ValueError:
+                return True
+            return False
+
+        def test_single_units():
+            assert parse_duration("45s") == 45
+            assert parse_duration("2h") == 7200
+            assert parse_duration("90m") == 5400
+
+        def test_combined():
+            assert parse_duration("1h30m") == 5400
+            assert parse_duration("1h5m3s") == 3903
+
+        def test_whitespace_between_parts():
+            assert parse_duration("2h 15m") == 8100
+
+        def test_rejects_malformed_input():
+            for bad in ["", "5x", "h", "1h1h", "30m1h", "1.5h", "-5m"]:
+                assert _raises(parse_duration, bad), bad
+
+  - id: merge-intervals
+    vars:
+      signature: "def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]"
+      spec: >-
+        Merge overlapping or touching closed intervals and return them sorted by start:
+        (1, 3) and (3, 5) touch and merge into (1, 5). The input may be unsorted and must
+        not be modified.
+    expected:
+      tests: |
+        def test_overlapping():
+            assert merge_intervals([(1, 3), (2, 6), (8, 10)]) == [(1, 6), (8, 10)]
+
+        def test_touching_intervals_merge():
+            assert merge_intervals([(1, 3), (3, 5)]) == [(1, 5)]
+
+        def test_unsorted_input():
+            assert merge_intervals([(8, 10), (1, 4), (2, 3)]) == [(1, 4), (8, 10)]
+
+        def test_contained_interval():
+            assert merge_intervals([(1, 10), (2, 3)]) == [(1, 10)]
+
+        def test_empty():
+            assert merge_intervals([]) == []
+
+        def test_input_is_not_modified():
+            data = [(5, 6), (1, 2)]
+            merge_intervals(data)
+            assert data == [(5, 6), (1, 2)]
+
+  - id: roman-to-int
+    vars:
+      signature: "def roman_to_int(numeral: str) -> int"
+      spec: >-
+        Convert a Roman numeral in standard form, from I to MMMCMXCIX, to an integer.
+        Raise ValueError for an empty string or any character that is not one of
+        I, V, X, L, C, D, M.
+    expected:
+      tests: |
+        def _raises(fn, *args):
+            try:
+                fn(*args)
+            except ValueError:
+                return True
+            return False
+
+        def test_additive():
+            assert roman_to_int("III") == 3
+            assert roman_to_int("LVIII") == 58
+
+        def test_subtractive_pairs():
+            assert roman_to_int("IV") == 4
+            assert roman_to_int("MCMXCIV") == 1994
+            assert roman_to_int("MMXXVII") == 2027
+
+        def test_largest():
+            assert roman_to_int("MMMCMXCIX") == 3999
+
+        def test_rejects_invalid_characters():
+            for bad in ["MMXZ", "ABC", "12", ""]:
+                assert _raises(roman_to_int, bad), bad
+
+  - id: chunked
+    vars:
+      signature: "def chunked[T](items: Iterable[T], size: int) -> Iterator[list[T]]"
+      spec: >-
+        Yield successive lists of `size` items from any iterable; the last list may be
+        shorter. It must be lazy, so it works on an infinite iterator. Raise ValueError
+        if size is less than 1.
+    expected:
+      tests: |
+        import itertools
+
+        def _raises(fn, *args):
+            try:
+                fn(*args)
+            except ValueError:
+                return True
+            return False
+
+        def test_even_and_ragged():
+            assert list(chunked([1, 2, 3, 4], 2)) == [[1, 2], [3, 4]]
+            assert list(chunked("abcde", 2)) == [["a", "b"], ["c", "d"], ["e"]]
+
+        def test_empty_input():
+            assert list(chunked([], 3)) == []
+
+        def test_lazy_on_an_infinite_iterator():
+            first_two = list(itertools.islice(chunked(itertools.count(), 3), 2))
+            assert first_two == [[0, 1, 2], [3, 4, 5]]
+
+        def test_rejects_bad_size():
+            assert _raises(lambda: list(chunked([1], 0)))
+
+  - id: business-days
+    vars:
+      signature: "def business_days_between(start: date, end: date) -> int"
+      spec: >-
+        Count weekdays (Monday to Friday) from start, inclusive, to end, exclusive.
+        Ignore public holidays. Raise ValueError if end is before start.
+    expected:
+      tests: |
+        from datetime import date
+
+        def _raises(fn, *args):
+            try:
+                fn(*args)
+            except ValueError:
+                return True
+            return False
+
+        def test_within_one_week():
+            assert business_days_between(date(2027, 3, 1), date(2027, 3, 5)) == 4  # Mon to Fri
+
+        def test_across_a_weekend():
+            assert business_days_between(date(2027, 3, 5), date(2027, 3, 9)) == 2  # Fri, Mon
+
+        def test_weekend_only():
+            assert business_days_between(date(2027, 3, 6), date(2027, 3, 8)) == 0  # Sat, Sun
+
+        def test_empty_range():
+            assert business_days_between(date(2027, 3, 1), date(2027, 3, 1)) == 0
+
+        def test_whole_year():
+            assert business_days_between(date(2027, 1, 1), date(2028, 1, 1)) == 261
+
+        def test_end_before_start():
+            assert _raises(business_days_between, date(2027, 3, 9), date(2027, 3, 1))
+
+fake:
+  responses: fake-responses.yaml
