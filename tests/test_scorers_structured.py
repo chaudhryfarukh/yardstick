@@ -100,6 +100,19 @@ async def test_json_fields_lists_ordered_and_unordered():
     assert (await score(unordered, reversed_output, ctx)).passed
 
 
+async def test_json_fields_compares_objects_inside_lists():
+    want = [{"sku": "A-1", "qty": 2}, {"sku": "B-7", "qty": 1, "note": None}]
+    ctx = make_ctx({"fields": {"lines": want}})
+    scorer = JsonFields(type="json_fields", unordered_lists=True)
+    good = '{"lines": [{"sku": "b-7", "qty": 1.0}, {"sku": "A-1", "qty": 2, "extra": "ok"}]}'
+    assert (await score(scorer, good, ctx)).passed
+    wrong_qty = '{"lines": [{"sku": "A-1", "qty": 3}, {"sku": "B-7", "qty": 1}]}'
+    assert not (await score(scorer, wrong_qty, ctx)).passed
+    invented_note = '{"lines": [{"sku": "A-1", "qty": 2}, {"sku": "B-7", "qty": 1, "note": "x"}]}'
+    assert not (await score(scorer, invented_note, ctx)).passed
+    assert not (await score(scorer, '{"lines": ["A-1", "B-7"]}', ctx)).passed
+
+
 async def test_json_fields_does_not_treat_true_as_one():
     ctx = make_ctx({"fields": {"paid": True}})
     assert not (await score(JsonFields(type="json_fields"), '{"paid": 1}', ctx)).passed

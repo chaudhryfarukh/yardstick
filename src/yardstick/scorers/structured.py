@@ -188,8 +188,13 @@ class JsonFields(BaseScorer):
                     remaining.remove(hit)
                 return True
             return all(self._matches(w, g) for w, g in zip(want, got, strict=True))
-        if isinstance(want, dict):  # an empty dict
-            return bool(got == {})
+        if isinstance(want, dict):
+            # Reached for objects inside lists (top-level objects are flattened to paths).
+            if not isinstance(got, dict):
+                return False
+            if not want:
+                return not got
+            return all(self._matches(v, got.get(k, _MISSING)) for k, v in want.items())
         return bool(want == got)
 
 
