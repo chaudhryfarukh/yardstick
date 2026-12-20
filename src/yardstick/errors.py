@@ -28,11 +28,13 @@ class ProviderError(YardstickError):
         status: int | None = None,
         retryable: bool = False,
         fatal: bool = False,
+        retry_after: float | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
         self.retryable = retryable
         self.fatal = fatal
+        self.retry_after = retry_after
 
 
 class CacheMissError(YardstickError):
